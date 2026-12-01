@@ -32,7 +32,8 @@
   }
   let state;
   try {state=JSON.parse(localStorage.getItem(KEY));} catch {}
-  if(!state||state.version!==1)state=seed();
+  if(!state||state.version!==1||!state.profiles?.[TEACHER]||!state.profiles?.[STUDENT]||!['classes','members','assignments','progress','reviews'].every(key=>Array.isArray(state[key])))state=seed();
+  if(!['student','teacher'].includes(state.role))state.role='student';
   const requested=new URLSearchParams(location.search).get('role');
   if(['student','teacher'].includes(requested))state.role=requested;
   if(new URLSearchParams(location.search).has('join'))state.role='student';

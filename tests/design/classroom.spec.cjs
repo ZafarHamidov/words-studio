@@ -59,6 +59,7 @@ test('sign-in and signup keep clear controls and Student default at every size',
   await open(page);
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
   await expect(page.locator('.auth-story')).toBeVisible();
+  await expect(page.locator('.auth-story-demo')).toHaveAttribute('href','../demo/');
   expect((await page.locator('.auth-story').boundingBox()).x).toBe(0);
   await noOverflow(page);
   await page.screenshot({ path: 'output/design/auth-desktop.png', fullPage: true });
@@ -68,6 +69,14 @@ test('sign-in and signup keep clear controls and Student default at every size',
   await noOverflow(page);
   await expect(page.locator('#auth-form button[type=submit]')).toBeVisible();
   await page.screenshot({ path: 'output/design/signup-mobile.png', fullPage: true });
+});
+
+test('email recovery gives honest help while delivery is not configured', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button',{name:'Forgot password?',exact:true}).click();
+  await expect(page.locator('.recovery-support')).toContainText('saved passwords');
+  await expect(page.getByRole('button',{name:'Send reset link',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Resend confirmation email',exact:true})).toHaveCount(0);
 });
 
 test('a failed answer retries the same event without changing the chosen response', async ({ page }) => {

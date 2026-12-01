@@ -152,3 +152,9 @@ test('a new demo class can be created, joined, and receive student practice',asy
   await expect(page.locator('#breadcrumb-class')).toHaveText('Conversation club');
   await expect(page.locator('tr[data-student="demo-student"]')).toContainText('1 word in practice');
 });
+
+test('demo recovery URLs never ask for a real password',async({page})=>{
+  await page.goto('/demo/?auth=recovery');
+  await expect(page.locator('#workspace')).toBeVisible();
+  await expect(page.locator('input[type=password]')).toHaveCount(0);
+});

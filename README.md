@@ -5,6 +5,12 @@ and all 570 academic words with dictionary example sentences.
 
 ## Live classroom with Supabase
 
+[Explore the interactive design demo](https://words.tlfedu.tech/demo/)
+without an account. Switch between Student and Teacher, practice the real deck,
+create classes, manage assignments, and view reports using fictional records.
+The demo has its own browser-only storage and makes no Supabase requests. **Reset
+demo** restores the sample classroom without touching real accounts or progress.
+
 [Open the school-hosted classroom](https://words.tlfedu.tech/)
 or the [GitHub Pages classroom](https://zafarhamidov.github.io/words-studio/classroom/).
 Signup selects **Student** by default. Students enter their teacher's class code
@@ -15,9 +21,17 @@ Teachers can create, edit, archive, and restore assignments; open any student's
 row to see their practiced words; change the class goal; replace joining codes;
 and export a class report. Archiving assignments preserves practice records.
 Students can filter the deck by Not started, In practice, Learned, or Due for
-review. Both roles can update their display name, change a password, and open
+review. Study sessions can contain 5, 10, or 20 words, with individual-word practice,
+pronunciation, a remembered/revisit recap, and a repeat-missed-words action. Space
+reveals a meaning; 1 selects Review again and 2 selects Remembered. Each answer
+is saved individually, including safe retries after connection failures.
+Both roles can update their display name, change a password, and open
 **How Words works** from their account panel. The dashboard refreshes every
 20 seconds; **Refresh** loads the latest results immediately.
+
+Reports include per-student weekly goals and a dated CSV with class context.
+The footer links to help, a plain-language explanation of account data, and the
+demo. Browser pronunciation depends on the device's available speech voices.
 
 Accounts and class records live in the separate `words-studio` Supabase project
 (`mdxlfeuwixrismoydlgg`, Frankfurt). Students see their own practice records;
