@@ -288,7 +288,7 @@
     const list=window.WordsReports.assignments(data.assignments,{archived:assignmentArchived,query:assignmentSearch,filter:assignmentFilter,sort:assignmentSort});
     $('assignment-sort').value=assignmentSort;
     if($('assignment-status-filter'))$('assignment-status-filter').value=assignmentFilter;
-    $('assignment-list-count').textContent=`${list.length} of ${source.length} assignments`;
+    $('assignment-list-count').textContent=`${list.length} of ${source.length} assignment${source.length===1?'':'s'}`;
     $('assignment-list').innerHTML=list.map(a=>{
       const done=teacher()?a.complete:assignmentLearned(a),total=teacher()?data.students.length:a.count;
       return `<article class="panel assignment-card"><div class="book-cover">${icon('book')}</div><div class="assignment-summary">${assignmentBadge(a)}<h2>${esc(a.title)}</h2><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p>${a.instructions?`<p class="assignment-note-preview"><span>Teacher’s note</span> ${esc(a.instructions)}</p>`:''}</div><div class="assignment-completion"><p>${done} of ${total} ${teacher()?'completed':'words learned'}</p><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} progress" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${Math.max(1,total)}"><span style="width:${total?Math.min(100,done/total*100):0}%"></span></div></div>${teacher()?`<div class="assignment-card-actions"><button class="button primary" data-assignment-progress="${a.id}">Student progress</button><button class="button" data-assignment="${a.id}">View words</button></div>`:`<button class="button" data-assignment="${a.id}">View words</button>`}</article>`;
@@ -452,7 +452,7 @@
     reportPreferences.set(a.id,{...report.options});
     const rows=window.WordsReports.select(report.students,a.count,report.options);
     const visible=rows.slice(0,report.limit||30);
-    $('assignment-student-count').textContent=visible.length===rows.length?`${rows.length} of ${report.students.length} students`:`${visible.length} shown · ${rows.length} matching · ${report.students.length} in class`;
+    $('assignment-student-count').textContent=visible.length===rows.length?`${rows.length} of ${report.students.length} student${report.students.length===1?'':'s'}`:`${visible.length} shown · ${rows.length} matching · ${report.students.length} in class`;
     $('assignment-students').innerHTML=visible.map(s=>{
       const state=window.WordsReports.state(s,a.count),remaining=Math.max(0,a.count-s.learned-s.learning);
       return `<button class="assignment-student" data-student="${s.id}" data-assignment-report="${a.id}"><span class="assignment-student-person">${avatar(s)}<span><strong>${esc(s.name)}</strong><small>${state==='completed'?'Completed':state==='new'?'Not started':'In practice'}${s.due?` · ${s.due} due for review`:''}</small></span></span><span class="assignment-student-progress"><span><strong>${s.learned} / ${a.count}</strong> learned</span><span class="progress-track" role="progressbar" aria-label="${esc(s.name)} assignment progress" aria-valuenow="${s.learned}" aria-valuemin="0" aria-valuemax="${a.count}"><span style="width:${s.learned/a.count*100}%"></span></span><small>${s.learning} in practice · ${remaining} to start</small></span></button>`;
