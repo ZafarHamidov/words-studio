@@ -36,6 +36,16 @@ def build(output):
         preview_output = output / 'teacher-preview'
         shutil.copytree(preview, preview_output, dirs_exist_ok=True)
         shutil.copyfile(output / 'data' / 'academic_words.json', preview_output / 'academic_words.json')
+    classroom = ROOT / 'classroom'
+    if classroom.exists():
+        classroom_output = output / 'classroom'
+        sdk = ROOT / 'node_modules/@supabase/supabase-js/dist/umd/supabase.js'
+        if not sdk.exists():
+            raise RuntimeError('Run npm ci before building the Supabase classroom')
+        shutil.copytree(classroom, classroom_output, dirs_exist_ok=True)
+        shutil.copyfile(preview / 'style.css', classroom_output / 'style.css')
+        shutil.copyfile(sdk, classroom_output / 'supabase.js')
+        shutil.copyfile(output / 'data/academic_words.json', classroom_output / 'academic_words.json')
     print(f'Built GitHub Pages site: {output}')
 
 

@@ -3,6 +3,38 @@
 English vocabulary flashcards with spaced repetition, SAT and common-word decks,
 and all 570 academic words with dictionary example sentences.
 
+## Live classroom with Supabase
+
+[Open the classroom](https://zafarhamidov.github.io/words-studio/classroom/).
+Create an account and choose **Teacher**, create a class, and share its class
+code or joining link. Students choose **Student**, join the class, and practice
+the same 570-word deck. Teachers can assign word ranges, see saved progress,
+and export a class report. The dashboard refreshes every 20 seconds while open;
+**Refresh** loads the latest results immediately.
+
+Accounts and class records live in the separate `words-studio` Supabase project
+(`mdxlfeuwixrismoydlgg`, Frankfurt). Students see their own practice records;
+teachers see only classes they own. Learning progress uses two successful recalls
+to mark a word as learned. This is self-reported practice, not an exam score.
+
+Email/password signup works immediately. Email ownership confirmation is currently
+disabled; no confirmation email or email password-reset flow is configured.
+Signed-in users can change their password from their account panel. A class code
+is needed to access a teacher's class. Teacher/student roles are fixed at signup.
+
+The versioned database setup is in `supabase/migrations/`. Table permissions and
+row-level security protect read access; authorized database functions perform
+class, assignment, and review changes. `classroom/config.js` contains only the
+public browser key. Never put a secret/service-role key into this file or Pages.
+For another Supabase project, apply the migrations, update this public config,
+and configure the Auth site/redirect URL to the new `/classroom/` address.
+See [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
+and [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
+
+The original browser-local app and the fictional design preview remain separate
+from these cloud accounts. Existing local progress is not automatically imported
+into a classroom account.
+
 ## Classroom design preview
 
 [Open the separate teacher design preview](https://zafarhamidov.github.io/words-studio/teacher-preview/).
@@ -50,9 +82,10 @@ The academic deck includes previously fetched examples from that API and
 Cambridge Dictionary, with source URLs stored alongside the definitions. Server
 dictionary tabs are available in the Flask edition.
 
-Build the site with Python (no build dependencies required):
+Build the site with Node.js 22+ and Python:
 
 ```sh
+npm ci
 python scripts/build_pages.py
 python -m http.server 8000
 ```
@@ -88,3 +121,11 @@ node scripts/test_pages.cjs /path/to/node_modules/playwright http://localhost:80
 
 The browser check covers persistence after reload, two simultaneous tabs,
 card/deck editing, review scheduling, backups, dictionary lookup, and mobile layout.
+
+The real classroom checks use synthetic accounts against the configured Supabase
+project: `python scripts/test_classroom_api.py`, then
+`node scripts/test_classroom.cjs /path/to/node_modules/playwright http://localhost:8000/_site/classroom/`.
+Credentials are written only to ignored `.env.classroom-test`; test account IDs
+are recorded in `.tmp/supabase_ops/test-actors.json`. Delete those exact synthetic
+accounts through Supabase Auth after verification to remove their test classes
+and progress. `--reuse` on the API check reuses an existing test session.

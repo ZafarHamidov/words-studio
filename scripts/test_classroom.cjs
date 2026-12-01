@@ -1,0 +1,115 @@
+// Real Supabase browser checks. Uses only synthetic accounts in an ignored file.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require(path.resolve(process.argv[2] || '.tmp/deployment/browser-check/node_modules/playwright'));
+const base = process.argv[3] || 'http://127.0.0.1:8765/_site/classroom/';
+const env = Object.fromEntries(fs.readFileSync('.env.classroom-test', 'utf8').trim().split(/\r?\n/).map(line => {const at=line.indexOf('=');return [line.slice(0,at),line.slice(at+1)];}));
+const errors=[];
+async function login(page, role) {
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(base);
+  await page.locator('#auth-form input[name=email]').fill(env[role+'_EMAIL']);
+  await page.locator('#auth-form input[name=password]').fill(env[role+'_PASSWORD']);
+  await page.locator('#auth-form button[type=submit]').click();
+  await page.locator('#workspace').waitFor({state:'visible', timeout:30000});
+  if(role==='TEACHER'||role==='STUDENT') {
+    await page.locator('#class-select').selectOption(env.CLASS_ID);
+    await page.waitForFunction(id => document.querySelector('#class-select').value===id && !document.querySelector('#class-select').disabled && !document.querySelector('#main').inert && document.querySelector('#main h1'), env.CLASS_ID);
+  }
+}
+async function practice(page) {
+  await page.locator('[data-action=practice]').first().click();
+  for(let i=0;i<5;i++) {
+    await page.locator('[data-action=reveal]').click();
+    assert.ok((await page.locator('.word-definition').innerText()).length>5);
+    await page.locator('[data-review=remembered]').click();
+    await page.waitForFunction(() => !!document.querySelector('[data-action=reveal], [data-action=close].button.primary'), {timeout:30000});
+  }
+  await page.getByRole('button',{name:'Finish session'}).click();
+}
+(async()=>{
+  const browser=await chromium.launch({headless:true});
+  try {
+    const tc=await browser.newContext({viewport:{width:1440,height:1100}});
+    const teacher=await tc.newPage();
+    await login(teacher,'TEACHER');
+    await teacher.locator('#student-rows tr[data-student]').first().waitFor();
+    assert.equal(await teacher.locator('#student-rows tr[data-student]').count(),2);
+    assert.match(await teacher.locator('#student-rows').innerText(),/Test Student/);
+    await teacher.screenshot({path:'.tmp/deployment/classroom-teacher.png',fullPage:true});
+    await teacher.locator('[data-go=assignments]').click();
+    await teacher.locator('[data-action=new-assignment]').click();
+    await teacher.locator('#assignment-form input[name=title]').fill('Browser practice');
+    await teacher.locator('#assignment-form input[name=start]').fill('6');
+    await teacher.locator('#assignment-form input[name=count]').fill('5');
+    await teacher.locator('button[form=assignment-form]').click();
+    await teacher.locator('#dialog').waitFor({state:'hidden'});
+    await teacher.getByRole('heading',{name:'Browser practice',exact:true}).first().waitFor();
+
+    const sc=await browser.newContext({viewport:{width:1440,height:1000}});
+    const student=await sc.newPage();
+    await login(student,'STUDENT');
+    assert.equal(await student.locator('[data-go=students]').count(),0);
+    assert.equal(await student.locator('[data-action=new-assignment]').count(),0);
+    await practice(student);
+    await student.reload();
+    await student.locator('[data-action=practice]').first().waitFor();
+    await teacher.locator('[data-go=overview]').click();
+    await teacher.locator('#refresh-button').click();
+    const row=teacher.locator(`tr[data-student="${env.STUDENT_ID}"]`);
+    await teacher.waitForFunction(id=>document.querySelector(`tr[data-student="${id}"]`)?.textContent.includes('5 words in practice'), env.STUDENT_ID);
+    assert.match(await row.innerText(),/10 \/ 35/);
+    await practice(student);
+    await teacher.locator('#refresh-button').click();
+    await teacher.waitForFunction(id=>document.querySelector(`tr[data-student="${id}"] .nums`)?.textContent.startsWith('10'), env.STUDENT_ID);
+
+    await student.setViewportSize({width:390,height:844});
+    await student.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));
+    assert.ok(await student.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile overflow');
+    await student.screenshot({path:'.tmp/deployment/classroom-student-mobile.png',fullPage:true});
+    await student.locator('#mobile-menu').click();
+    await student.locator('#navigation [data-go=deck]').click();
+    await student.locator('#word-search').fill('abandon');
+    await student.locator('[data-word]').first().click();
+    await student.locator('#dialog .word-detail-heading').waitFor();
+    await student.locator('#dialog [data-action=close]').first().click();
+    await student.locator('#logout-button').click();
+    await student.locator('#auth-form').waitFor();
+    assert.equal(await student.locator('#main').innerText(),'');
+    await student.screenshot({path:'.tmp/deployment/classroom-login-mobile.png',fullPage:true});
+
+    // Onboarding and valid/invalid joining through the actual forms.
+    const oc=await browser.newContext();
+    const other=await oc.newPage();
+    await login(other,'TEACHER2');
+    if(await other.locator('#onboarding-form').count()) {
+      await other.locator('#onboarding-form input[name=name]').fill('Browser onboarding class');
+      await other.locator('#onboarding-form button[type=submit]').click();
+    } else {
+      await other.locator('#class-add').click();
+      await other.locator('#class-form input[name=name]').fill('Browser onboarding class');
+      await other.locator('button[form=class-form]').click();
+    }
+    await other.locator('[data-action=invite]').first().waitFor();
+    await other.locator('[data-action=invite]').first().click();
+    const code=(await other.locator('.join-code').innerText()).trim();
+    await other.locator('#dialog [data-action=close]').first().click();
+    assert.equal(await other.locator('tr[data-student]').count(),0);
+    const jc=await browser.newContext();const joining=await jc.newPage();
+    await login(joining,'STUDENT2');
+    await joining.locator('#class-add').click();
+    await joining.locator('#class-form input[name=code]').fill('BAD-CODE');
+    await joining.locator('button[form=class-form]').click();
+    await joining.locator('#class-form [data-error]:visible').waitFor();
+    await joining.locator('#class-form input[name=code]').fill(code);
+    await joining.locator('button[form=class-form]').click();
+    await joining.locator('#dialog').waitFor({state:'hidden'});
+    await joining.waitForFunction(()=>document.querySelector('#breadcrumb-class').textContent==='Browser onboarding class');
+    await other.locator('#refresh-button').click();
+    await other.locator('tr[data-student]').waitFor();
+    assert.equal(await other.locator('tr[data-student]').count(),1);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: real login, teacher class creation, joining errors and success, assignments, two practice sessions, reload persistence, cross-account teacher reporting, mobile deck, and sign-out.');
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exit(1);});

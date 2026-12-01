@@ -1,0 +1,117 @@
+"""Exercise Supabase Auth and access rules using temporary, isolated test accounts.
+
+Run with the public project configuration available. Synthetic credentials are
+written only to the ignored .env.classroom-test for the browser check. Clean up
+these exact accounts after the test session with the project admin helper.
+"""
+from datetime import date, timedelta
+import json
+from pathlib import Path
+import secrets
+import sys
+import uuid
+import requests
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = json.loads((ROOT / 'classroom/config.js').read_text(encoding='utf-8').split('Object.freeze(', 1)[1].rsplit(')', 1)[0].strip().rstrip(';'))
+BASE = CONFIG['url']
+KEY = CONFIG['publishableKey']
+actors = {}
+
+
+def call(actor, name, args=None, expected=200):
+    headers = {'apikey': KEY, 'Content-Type': 'application/json'}
+    if actor:
+        headers['Authorization'] = 'Bearer ' + actors[actor]['access_token']
+    response = requests.post(BASE + '/rest/v1/rpc/' + name, headers=headers, json=args or {}, timeout=30)
+    assert response.status_code == expected, (name, response.status_code, response.text[:600])
+    return response.json()
+
+
+def review(actor, class_id, word, answer='remembered', event=None):
+    return call(actor, 'ws_review', {'p_class_id': class_id, 'p_word_index': word, 'p_answer': answer, 'p_event_id': event or str(uuid.uuid4())})
+
+
+def main():
+    tag = secrets.token_hex(5)
+    private = ROOT / '.env.classroom-test'
+    reuse = '--reuse' in sys.argv
+    assert reuse or not private.exists(), 'A prior test session exists. Use --reuse or clean it up first.'
+    metadata = ROOT / '.tmp/supabase_ops/test-actors.json'
+    metadata.parent.mkdir(parents=True, exist_ok=True)
+    values = dict(line.split('=', 1) for line in private.read_text().splitlines() if '=' in line) if reuse else {}
+    for role, name in [('teacher', 'Test Teacher'), ('student', 'Test Student'), ('student2', 'Other Student'), ('teacher2', 'Other Teacher')]:
+        if reuse:
+            response = requests.post(BASE + '/auth/v1/token?grant_type=password', headers={'apikey': KEY}, json={'email': values[role.upper() + '_EMAIL'], 'password': values[role.upper() + '_PASSWORD']}, timeout=30)
+            assert response.status_code == 200, (role, response.status_code)
+            result = response.json()
+            actors[role] = {'id': result['user']['id'], 'access_token': result['access_token']}
+            continue
+        email = f'ws-{role}-{tag}@example.com'
+        password = secrets.token_urlsafe(24)
+        response = requests.post(BASE + '/auth/v1/signup', headers={'apikey': KEY}, json={
+            'email': email, 'password': password, 'data': {'display_name': name, 'role': 'teacher' if role.startswith('teacher') else 'student'}}, timeout=30)
+        assert response.status_code == 200, (role, response.status_code, response.text[:300])
+        result = response.json()
+        assert result.get('access_token'), 'Signup did not create an immediate password session'
+        actors[role] = {'id': result['user']['id'], 'email': email, 'password': password, 'access_token': result['access_token']}
+        with private.open('a', encoding='utf-8') as output:
+            output.write(f'{role.upper()}_EMAIL={email}\n{role.upper()}_PASSWORD={password}\n{role.upper()}_ID={result["user"]["id"]}\n')
+        metadata.write_text(json.dumps({key: {'id': value['id'], 'email': value['email']} for key, value in actors.items()}), encoding='utf-8')
+    initial = call('teacher', 'ws_dashboard')
+    assert initial['profile']['role'] == 'teacher'
+    if not reuse:
+        assert initial['class'] is None
+    classroom = call('teacher', 'ws_create_class', {'p_name': 'Integration Test Class', 'p_goal': 35})
+    class_id = classroom['id']
+    call('student', 'ws_join_class', {'p_code': 'NOT-A-CLASS'}, expected=400)
+    for actor in ('student', 'student2'):
+        joined = call(actor, 'ws_join_class', {'p_code': classroom['join_code']})
+        assert joined['id'] == class_id
+    forbidden = {'p_class_id': class_id}
+    call('teacher2', 'ws_dashboard', forbidden, expected=403)
+    call(None, 'ws_dashboard', forbidden, expected=401)
+    call('teacher', 'ws_review', {'p_class_id': class_id, 'p_word_index': 1, 'p_answer': 'remembered', 'p_event_id': str(uuid.uuid4())}, expected=403)
+    assignment = {'p_class_id': class_id, 'p_title': 'First five words', 'p_start': 1, 'p_count': 5, 'p_due': str(date.today() + timedelta(days=7))}
+    call('student', 'ws_create_assignment', assignment, expected=403)
+    call('teacher', 'ws_create_assignment', {**assignment, 'p_start': 569}, expected=400)
+    call('teacher', 'ws_create_assignment', assignment)
+    event = str(uuid.uuid4())
+    first = review('student', class_id, 1, event=event)
+    assert first['status'] == 'learning'
+    duplicate = review('student', class_id, 1, event=event)
+    assert duplicate['duplicate'] is True
+    assert review('student', class_id, 1)['status'] == 'learned'
+    for word in range(2, 6):
+        review('student', class_id, word)
+        review('student', class_id, word)
+    review('student2', class_id, 1, 'again')
+    student_state = call('student', 'ws_dashboard', forbidden)
+    assert len(student_state['students']) == 1
+    assert student_state['students'][0]['id'] == actors['student']['id']
+    assert student_state['students'][0]['learned'] == 5
+    assert student_state['students'][0]['attempts'] == 10
+    assert student_state['students'][0]['weekly'] == 5
+    assert student_state['assignments'][0]['complete'] == 1
+    assert student_state['assignments'][0]['type'] == 'Completed'
+    other_state = call('student2', 'ws_dashboard', forbidden)
+    assert other_state['assignments'][0]['complete'] == 0
+    assert other_state['assignments'][0]['type'] == 'Active'
+    teacher_state = call('teacher', 'ws_dashboard', forbidden)
+    assert len(teacher_state['students']) == 2
+    assert sum(s['learned'] for s in teacher_state['students']) == 5
+    assert teacher_state['troubleWords'][0]['word_index'] == 1
+    headers = {'apikey': KEY, 'Authorization': 'Bearer ' + actors['student']['access_token']}
+    leaked = requests.get(BASE + '/rest/v1/ws_word_progress', headers=headers, params={'student_id': 'eq.' + actors['student2']['id'], 'select': '*'}, timeout=30)
+    assert leaked.status_code == 200 and leaked.json() == []
+    denied = requests.patch(BASE + '/rest/v1/ws_word_progress', headers=headers, params={'student_id': 'eq.' + actors['student']['id']}, json={'status': 'learned'}, timeout=30)
+    assert denied.status_code == 403
+    anonymous = requests.get(BASE + '/rest/v1/ws_classes?select=*', headers={'apikey': KEY}, timeout=30)
+    assert anonymous.status_code in (401, 403)
+    with private.open('a', encoding='utf-8') as output:
+        output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
+    print('PASS: real signup/login, teacher class creation, joining, assignment completion, cross-user RLS, teacher access boundaries, and idempotent reviews.')
+
+
+if __name__ == '__main__':
+    main()
