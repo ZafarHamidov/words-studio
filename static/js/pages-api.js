@@ -310,7 +310,7 @@ const Api = (() => {
     exportProgress: async () => ({ format: 'words-studio-progress', version: 1, exported_at: new Date().toISOString(), state: await read() }),
     importProgress: async backup => {
       const state = clone(backup?.state);
-      if (backup?.format !== 'words-studio-progress' || backup.version !== 1 || !state || !Array.isArray(state.cards) || !Array.isArray(state.decks) || !Array.isArray(state.reviews) || !state.settings) fail('Invalid Words Studio backup.');
+      if (backup?.format !== 'words-studio-progress' || backup.version !== 1 || !state || !Array.isArray(state.cards) || !Array.isArray(state.decks) || !Array.isArray(state.reviews) || !state.settings) fail('Invalid Words backup.');
       if (state.cards.length > 50000 || state.decks.length > 1000) fail('Backup is too large.');
       const deckIds = new Set();
       for (const deck of state.decks) {

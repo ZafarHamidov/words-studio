@@ -1,8 +1,8 @@
 {
-  "name": "words-studio",
+  "name": "words",
   "version": "1.0.0",
   "private": true,
-  "description": "Browser dependencies for Words Studio cloud sync",
+  "description": "Browser dependencies for Words cloud sync",
   "dependencies": {
     "@supabase/supabase-js": "2.119.2"
   }

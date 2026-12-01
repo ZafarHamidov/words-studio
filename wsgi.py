@@ -18,8 +18,8 @@ def application(environ, start_response):
         if not (credentials and credentials.type == 'basic'
                 and hmac.compare_digest((credentials.username or '').encode(), b'admin')
                 and hmac.compare_digest((credentials.password or '').encode(), password.encode())):
-            response = Response('Sign in to Words Studio', 401, headers={
-                'WWW-Authenticate': 'Basic realm="Words Studio", charset="UTF-8"',
+            response = Response('Sign in to Words', 401, headers={
+                'WWW-Authenticate': 'Basic realm="Words", charset="UTF-8"',
                 'Cache-Control': 'no-store',
             })
             return response(environ, start_response)

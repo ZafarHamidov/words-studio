@@ -1,5 +1,5 @@
 # Build only the public site assets, then publish through GitHub Pages.
-name: Publish Words Studio
+name: Publish Words
 on:
   push:
     branches: [main]

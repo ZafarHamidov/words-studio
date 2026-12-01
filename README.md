@@ -1,11 +1,11 @@
-# Words Studio
+# Words
 
 English vocabulary flashcards with spaced repetition, SAT and common-word decks,
 and all 570 academic words with dictionary example sentences.
 
 ## Live classroom with Supabase
 
-[Open the school-hosted classroom](https://words-studio.tlfedu.tech/)
+[Open the school-hosted classroom](https://words.tlfedu.tech/)
 or the [GitHub Pages classroom](https://zafarhamidov.github.io/words-studio/classroom/).
 Create an account and choose **Teacher**, create a class, and share its class
 code or joining link. Students choose **Student**, join the class, and practice
@@ -57,9 +57,9 @@ See `design/teacher-preview/README.md` for reference products and verification.
 ## TLF PaaS edition
 
 The school deployment source is
-[leaders-tech/words-studio](https://github.com/leaders-tech/words-studio).
+[leaders-tech/words](https://github.com/leaders-tech/words).
 The personal repository keeps the existing GitHub Pages address available.
-Push the same tested commit to both `origin` and `leaders` when releasing.
+Push the same tested commit to both `origin` and `tlf` when releasing.
 
 The Docker image serves the real Supabase classroom at `/classroom/` and redirects
 `/` there. It follows the school's single-web-service contract on port **8080**,
