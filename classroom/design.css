@@ -529,6 +529,8 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 .quiz-feedback p { margin-top:7px; }
 .quiz-feedback .example-sentence { font-size:.9375rem; margin-bottom:0; }
 .practice-meta .eyebrow { color:#526d44; }
+.practice-counter,.phonetic,.practice-answer>.eyebrow { color:#4f6845; font-size:.8125rem; }
+.status.inactive { color:#525747; }
 .study-shortcuts { color:#52654a; }
 .dialog-field { font-size:.875rem; }
 .dialog-field input,.dialog-field select { font-size:1rem; min-height:46px; }
@@ -542,6 +544,8 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
   .teacher-aside,.teacher-primary>section:not(.student-panel) { grid-column:1; grid-row:auto; }
 }
 @media(max-width:720px) {
+  .sidebar { visibility:hidden; }
+  .sidebar.open { visibility:visible; }
   .page-heading p,.student-hero p { font-size:.9375rem; }
   .page-heading h1 { font-size:2rem; }
   .table-toolbar { padding:16px; }

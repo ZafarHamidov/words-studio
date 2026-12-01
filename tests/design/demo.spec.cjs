@@ -181,7 +181,7 @@ test('meaning quiz gives feedback, saves exactly once and persists in teacher re
   await expect(page.locator('.quiz-feedback')).toContainText('A word to revisit.');
   await page.setViewportSize({width:390,height:844});
   await noOverflow(page);
-  await expect(page.locator('[data-action=quiz-next]')).toBeVisible();
+  await expect(page.locator('[data-action=quiz-next]')).toBeInViewport({ratio:1});
   await page.screenshot({path:'output/design/demo-quiz-mobile.png',fullPage:true});
   await page.locator('[data-action=quiz-next]').click();
   await expect(page.locator('.practice-counter')).toHaveText('3 / 5');
