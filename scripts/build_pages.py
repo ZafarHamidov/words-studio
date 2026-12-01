@@ -18,7 +18,16 @@ from compress_public import compress_public
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def validate_output(output):
+    output = output.resolve()
+    sources = [(ROOT / name).resolve() for name in ('classroom', 'demo', 'design', 'static', 'templates', 'data', 'scripts', 'supabase')]
+    if any(output.is_relative_to(source) or source.is_relative_to(output) for source in sources):
+        raise ValueError('Build output must be separate from project source folders')
+    return output
+
+
 def build(output):
+    output = validate_output(output)
     output.mkdir(parents=True, exist_ok=True)
     (output / 'data').mkdir(exist_ok=True)
     for name in ('sat_words', 'freq_words', 'academic_words', 'cefr'):
@@ -46,10 +55,14 @@ def build(output):
         if not sdk.exists():
             raise RuntimeError('Run npm ci before building the Supabase classroom')
         shutil.copytree(classroom, classroom_output, dirs_exist_ok=True)
-        shutil.copyfile(preview / 'style.css', classroom_output / 'style.css')
+        # The classroom owns its CSS; the older prototype is a separate preview.
+        (classroom_output / 'style.css').unlink(missing_ok=True)
+        (classroom_output / 'style.css.gz').unlink(missing_ok=True)
         shutil.copyfile(sdk, classroom_output / 'supabase.js')
         build_classroom_deck(ROOT / 'data/academic_words.json', classroom_output / 'academic_words.json')
         build_demo(classroom_output, output / 'demo')
+        (output / 'demo/style.css').unlink(missing_ok=True)
+        (output / 'demo/style.css.gz').unlink(missing_ok=True)
         compress_public(classroom_output)
         compress_public(output / 'demo')
     print(f'Built GitHub Pages site: {output}')

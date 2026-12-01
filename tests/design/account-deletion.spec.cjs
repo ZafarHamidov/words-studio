@@ -56,17 +56,17 @@ test('typed confirmation and the correct password are required before deletion',
 
 test('successful deletion uses an isolated password session and clears account preferences',async({page})=>{
   await open(page);
-  await page.evaluate(()=>{localStorage.setItem('ws-active-class-delete-fixture','a-class');localStorage.setItem('words-session-size-delete-fixture','10');sessionStorage.setItem('ws-pending-join','OLD-CODE');});
+  await page.evaluate(()=>{localStorage.setItem('ws-active-class-delete-fixture','a-class');localStorage.setItem('words-session-size-delete-fixture','10');localStorage.setItem('words-practice-mode-delete-fixture','due');sessionStorage.setItem('ws-pending-join','OLD-CODE');});
   await page.locator('#delete-account-form input[name=current]').fill('correct-current-password');
   await page.getByLabel('Type DELETE to confirm',{exact:true}).fill('DELETE');
   await page.getByRole('button',{name:'Delete my account',exact:true}).click();
   await expect(page.locator('#auth-form .form-message')).toHaveText('Your account and saved learning data have been deleted.');
   await expect(page.locator('#workspace')).toBeHidden();
-  const result=await page.evaluate(()=>({calls:window.deletionCalls,options:window.deletionCheckOptions,active:localStorage.getItem('ws-active-class-delete-fixture'),size:localStorage.getItem('words-session-size-delete-fixture'),join:sessionStorage.getItem('ws-pending-join')}));
+  const result=await page.evaluate(()=>({calls:window.deletionCalls,options:window.deletionCheckOptions,active:localStorage.getItem('ws-active-class-delete-fixture'),size:localStorage.getItem('words-session-size-delete-fixture'),focus:localStorage.getItem('words-practice-mode-delete-fixture'),join:sessionStorage.getItem('ws-pending-join')}));
   expect(result.calls.map(c=>c.method)).toEqual(['password-check','delete','signout']);
   expect(result.calls[1]).toMatchObject({args:{p_confirmation:'DELETE'},isolated:true});
   expect(result.options.auth).toMatchObject({persistSession:false,autoRefreshToken:false,detectSessionInUrl:false});
-  expect([result.active,result.size,result.join]).toEqual([null,null,null]);
+  expect([result.active,result.size,result.focus,result.join]).toEqual([null,null,null,null]);
 });
 
 test('a failed deletion keeps the account open and allows a safe retry',async({page})=>{

@@ -16,7 +16,7 @@ jobs:
           python-version: '3.14'
       - name: Validate and build image
         run: |
-          python -m unittest discover -s tests -p test_classroom_server.py
+          python -m unittest discover -s tests -p 'test_*.py'
           docker compose config --quiet
           docker build --tag words-studio:test .
           test "$(docker run --rm --entrypoint id words-studio:test -u)" != "0"

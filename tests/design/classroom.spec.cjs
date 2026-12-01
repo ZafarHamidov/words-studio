@@ -27,24 +27,32 @@ function fixture(role) {
   };
 }
 
-async function open(page, role = null, path = '', failReview = false, counts = null) {
+async function open(page, role = null, path = '', failReview = false, counts = null, overrides = {}) {
   const state = fixture(role || 'student');
+  Object.assign(state,overrides);
   if(counts)state.students=state.students.slice(0,counts.length).map((student,i)=>({...student,...counts[i]}));
   await page.route('**/classroom/config.js',route=>route.fulfill({contentType:'application/javascript',body:"window.WORDS_STUDIO_CONFIG={url:'https://fixture.invalid',publishableKey:'fixture',emailDeliveryReady:false};"}));
   await page.route('**/classroom/supabase.js', route => route.fulfill({ contentType: 'application/javascript', body: `
     (() => {
       let state = ${JSON.stringify(state)}, session = ${role ? `{user:{id:${JSON.stringify(role)},email:'fixture@example.com'}}` : 'null'}, callback;
       window.fixtureReviews = [];
+      window.fixtureDashboardCalls = 0;
       let failedReview = false;
       window.supabase = {createClient:() => ({
         auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};}},
         rpc:async(name,args)=>{
           if(name==='ws_review'){
             window.fixtureReviews.push(args);
+            if(window.fixtureDelayNextReview){window.fixtureDelayNextReview=false;await new Promise(resolve=>window.releaseReview=resolve);}
             if(${failReview}&&!failedReview){failedReview=true;return {data:null,error:{message:'Network connection lost'}};}
             return {data:{saved:true},error:null};
           }
-          if(name==='ws_dashboard')return {data:structuredClone(state),error:null};
+          if(name==='ws_dashboard'){
+            window.fixtureDashboardCalls++;
+            if(window.fixtureMissingProfile)return {data:null,error:{code:'22023',message:'Account profile missing'}};
+            if(window.fixtureFailNextDashboard){window.fixtureFailNextDashboard=false;return {data:null,error:{message:'Network connection lost'}};}
+            return {data:structuredClone(state),error:null};
+          }
           return {data:[],error:null};
         }
       })};
@@ -205,4 +213,147 @@ test('the teacher sees the roster first, with functional filters on mobile', asy
   await expect(page.locator('.join-code')).toHaveText('WORDS12345');
   await expect(page.locator('[data-action=copy-invite]')).toBeVisible();
   await noOverflow(page);
+});
+
+test('mixed practice includes due reviews outside an overdue assignment before new assigned words',async({page})=>{
+  await open(page,'student','',false,null,{
+    assignments:[{id:'later',title:'Later words',start:201,count:5,due:'2026-12-08',type:'Active'},
+      {id:'late',title:'Words still to learn',start:101,count:5,due:'2026-11-30',type:'Closed'}],
+    wordProgress:[{word_index:3,status:'learning',due_at:'2026-01-01T00:00:00Z'},{word_index:101,status:'learning',due_at:'2030-01-01T00:00:00Z'}]
+  });
+  await expect(page.locator('.hero-vocab-card h3')).toHaveText(deck[2].word);
+  await expect(page.locator('.practice-readiness')).toContainText('1 due for review');
+  await expect(page.locator('.focus-content')).toContainText('Words still to learn');
+  await expect(page.locator('.badge.overdue')).toHaveText('Overdue');
+  await page.locator('[data-action=practice]').first().click();
+  await page.locator('[data-action=reveal]').click();
+  await page.locator('[data-review=remembered]').click();
+  await expect(page.locator('.word-detail-heading')).toHaveText(deck[101].word);
+});
+
+test('students can see assignment progress and separate completed work from work still to learn',async({page})=>{
+  await open(page,'student','',false,null,{
+    assignments:[{id:'done',title:'First words',start:1,count:5,due:'2026-11-29',type:'Completed'},
+      {id:'next',title:'Next five',start:81,count:5,due:'2026-12-08',type:'Active'}]
+  });
+  await page.locator('#navigation [data-go=assignments]').click();
+  const next=page.locator('.assignment-card').filter({hasText:'Next five'});
+  await expect(next).toContainText('2 of 5 words learned');
+  await expect(next.getByRole('progressbar')).toHaveAttribute('aria-valuenow','2');
+  await page.locator('[data-assignment-filter=completed]').click();
+  await expect(page.locator('.assignment-card')).toHaveCount(1);
+  await expect(page.locator('.assignment-card')).toContainText('First words');
+  await page.locator('[data-assignment-filter=pending]').click();
+  await expect(page.locator('.assignment-card')).toHaveCount(1);
+  await expect(page.locator('.assignment-card')).toContainText('Next five');
+});
+
+test('no due reviews gives a useful empty state and saved practice focus survives reload',async({page})=>{
+  await page.addInitScript(()=>{if(!localStorage.getItem('study-test-seeded')){localStorage.setItem('words-practice-mode-student','due');localStorage.setItem('study-test-seeded','1');}});
+  await open(page,'student','',false,null,{wordProgress:[{word_index:1,status:'learned',due_at:'2030-01-01T09:00:00Z'}]});
+  await expect(page.locator('.caught-up')).toContainText('No reviews are due right now');
+  await expect(page.locator('.review-return')).toContainText('NEXT REVIEW');
+  await page.getByRole('button',{name:'Change practice options',exact:true}).click();
+  await expect(page.locator('#study-options-form select[name=focus]')).toHaveValue('due');
+  await page.locator('#study-options-form select[name=focus]').selectOption('new');
+  await page.locator('#study-options-form [name=size]').selectOption('10');
+  await page.locator('[form=study-options-form][type=submit]').click();
+  await expect(page.locator('.session-settings')).toContainText('10-word sessions · New words');
+  await page.reload();
+  await expect(page.locator('.session-settings')).toContainText('10-word sessions · New words');
+});
+
+test('all words learned with future review dates never crashes the student home',async({page})=>{
+  await open(page,'student','',false,null,{
+    assignments:[],wordProgress:Array.from({length:570},(_,index)=>({word_index:index+1,status:'learned',due_at:'2030-01-01T09:00:00Z'}))
+  });
+  await expect(page.locator('.caught-up')).toContainText('No words are ready');
+  await expect(page.locator('#workspace')).toBeVisible();
+  await page.getByRole('button',{name:'Explore word deck',exact:true}).click();
+  await expect(page.locator('#word-count')).toHaveText('570 words');
+});
+
+test('a five-word session saves each answer and refreshes the dashboard once at the end',async({page})=>{
+  await open(page,'student');
+  await page.locator('[data-action=practice]').first().click();
+  for(let index=0;index<5;index++){
+    await page.locator('[data-action=reveal]').click();
+    await page.locator('[data-review=remembered]').click();
+    if(index<4){
+      await expect(page.locator('.practice-counter')).toHaveText(`${index+2} / 5`);
+      expect(await page.evaluate(()=>window.fixtureDashboardCalls)).toBe(1);
+    }
+  }
+  await expect(page.getByRole('heading',{name:'Session complete',exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>window.fixtureDashboardCalls)).toBe(2);
+  expect(await page.evaluate(()=>window.fixtureReviews.length)).toBe(5);
+  await page.getByRole('button',{name:'Finish session',exact:true}).click();
+  expect(await page.evaluate(()=>window.fixtureDashboardCalls)).toBe(2);
+});
+
+test('a summary refresh failure never changes a saved answer into a failed save',async({page})=>{
+  await open(page,'student');
+  await page.locator('#navigation [data-go=deck]').click();
+  await page.locator('[data-word="1"]').click();
+  await page.locator('[data-practice-word="1"]').click();
+  await page.evaluate(()=>window.fixtureFailNextDashboard=true);
+  await page.locator('[data-action=reveal]').click();
+  await page.locator('[data-review=remembered]').click();
+  await expect(page.getByRole('heading',{name:'Session complete',exact:true})).toBeVisible();
+  await expect(page.locator('#cloud-banner')).toContainText('Your answers are saved');
+  await expect(page.locator('#practice-error')).toHaveCount(0);
+  await page.getByRole('button',{name:'Finish session',exact:true}).click();
+  await expect(page.locator('#cloud-banner')).toBeHidden();
+  expect(await page.evaluate(()=>window.fixtureReviews.length)).toBe(1);
+});
+
+test('Escape cannot discard an answer while its save is still pending',async({page})=>{
+  await open(page,'student');
+  await page.locator('[data-action=practice]').first().click();
+  await page.locator('[data-action=reveal]').click();
+  await page.evaluate(()=>window.fixtureDelayNextReview=true);
+  await page.locator('[data-review=remembered]').click();
+  await expect(page.getByRole('button',{name:'Close dialog',exact:true})).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#dialog')).toBeVisible();
+  await page.evaluate(()=>window.releaseReview());
+  await expect(page.locator('.practice-counter')).toHaveText('2 / 5');
+  await expect(page.getByRole('button',{name:'Close dialog',exact:true})).toBeEnabled();
+});
+
+test('an account removed on another device returns to a clear signed-out screen',async({page})=>{
+  await open(page,'student');
+  await page.evaluate(()=>window.fixtureMissingProfile=true);
+  await page.locator('#refresh-button').click();
+  await expect(page.locator('#workspace')).toBeHidden();
+  await expect(page.locator('#auth-form .form-message')).toContainText('This account is no longer available');
+  await expect(page.locator('#main')).toBeEmpty();
+});
+
+test('word search accepts pasted text, word numbers, and assigned ranges',async({page})=>{
+  await open(page,'student');
+  await page.locator('#navigation [data-go=deck]').click();
+  await page.locator('#word-search').fill(' #120 ');
+  await expect(page.locator('#word-count')).toHaveText('1 word');
+  await expect(page.locator('[data-word="120"]')).toBeVisible();
+  await page.locator('#word-search').fill('120–125');
+  await expect(page.locator('#word-count')).toHaveText('6 words');
+  await page.locator('#word-search').fill(' abandon ');
+  await expect(page.locator('[data-word="1"]')).toBeVisible();
+});
+
+test('a large class keeps pagination compact and can clear an empty search',async({page})=>{
+  const students=Array.from({length:100},(_,index)=>({...fixture('teacher').students[0],id:'student-'+index,name:'Learner '+String(index+1).padStart(3,'0'),due:index}));
+  await open(page,'teacher','',false,null,{students});
+  await expect(page.locator('#pagination button')).toHaveCount(3);
+  await page.getByRole('button',{name:'Page 13',exact:true}).click();
+  await expect(page.locator('#table-summary')).toHaveText('Showing 97–100 of 100 students');
+  await page.locator('#student-search').fill('nobody');
+  await expect(page.locator('#student-rows')).toContainText('No students match');
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  await expect(page.locator('#student-rows tr[data-student]')).toHaveCount(8);
+  await expect(page.locator('#student-search')).toBeFocused();
+  await page.locator('#roster-sort').selectOption('due');
+  await expect(page.locator('#student-rows tr').first()).toContainText('Learner 100');
+  await expect(page.locator('#student-rows tr').first()).toContainText('99 due for review');
 });

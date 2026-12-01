@@ -3,7 +3,7 @@ import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 
 def accepts_gzip(header):
@@ -20,6 +20,11 @@ def accepts_gzip(header):
                     quality = 0.0
         encodings[name] = quality
     return encodings.get('gzip', encodings.get('*', 0)) > 0
+
+
+def private_parts(parts):
+    suffixes = ('.py', '.pyc', '.sql', '.db', '.db-wal', '.db-shm', '.sqlite', '.sqlite3', '.sqlite3-wal', '.sqlite3-shm')
+    return any(part.startswith('.') or part.lower().removesuffix('.gz').endswith(suffixes) for part in parts)
 
 
 class ClassroomHandler(SimpleHTTPRequestHandler):
@@ -53,9 +58,30 @@ class ClassroomHandler(SimpleHTTPRequestHandler):
     def send_head(self):
         self.compressed = False
         route = urlsplit(self.path)
-        source = Path(self.translate_path(route.path))
+        parts = unquote(route.path).replace('\\', '/').split('/')
+        if private_parts(parts):
+            self.send_error(404)
+            return None
+        root = Path(self.directory).resolve()
+        try:
+            source = Path(self.translate_path(route.path)).resolve()
+        except (OSError, ValueError, RuntimeError):
+            self.send_error(404)
+            return None
+        if not source.is_relative_to(root):
+            self.send_error(404)
+            return None
+        if private_parts(source.relative_to(root).parts):
+            self.send_error(404)
+            return None
+        compressed = source.with_name(source.name + '.gz')
+        try:
+            resolved_compressed = compressed.resolve()
+            safe_compressed = resolved_compressed.is_relative_to(root) and not private_parts(resolved_compressed.relative_to(root).parts)
+        except (OSError, ValueError, RuntimeError):
+            safe_compressed = False
         if (source.suffix in {'.html', '.css', '.js', '.json', '.svg'}
-                and source.is_file() and source.with_name(source.name + '.gz').is_file()
+                and source.is_file() and compressed.is_file() and safe_compressed
                 and accepts_gzip(self.headers.get('Accept-Encoding', ''))):
             self.compressed = True
             original = self.path
@@ -67,7 +93,10 @@ class ClassroomHandler(SimpleHTTPRequestHandler):
         return super().send_head()
 
     def guess_type(self, path):
-        return super().guess_type(path[:-3] if self.compressed and path.endswith('.gz') else path)
+        content_type = super().guess_type(path[:-3] if self.compressed and path.endswith('.gz') else path)
+        if content_type.startswith('text/') or content_type in {'application/javascript', 'image/svg+xml'}:
+            return content_type + '; charset=utf-8'
+        return content_type
 
     def end_headers(self):
         self.send_header('Vary', 'Accept-Encoding')

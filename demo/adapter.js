@@ -53,7 +53,7 @@
     let streak=0,offset=dates[0]===today?0:1;
     for(const d of dates){const target=schoolDay(-offset-streak);if(target!==d)break;streak++;}
     const attempts=list.reduce((s,w)=>s+w.total_reviews,0),correct=list.reduce((s,w)=>s+w.correct_reviews,0),last=reviews.map(r=>r.reviewed_at).sort().at(-1)||null;
-    return {id,name:state.profiles[id].name,learned:list.filter(w=>w.status==='learned').length,learning:list.filter(w=>w.status==='learning').length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):0,weekly:new Set(reviews.filter(r=>day(r.reviewed_at)>=weekStart).map(r=>r.word_index)).size,streak,last_at:last,daysAgo:last?Math.round((Date.parse(today)-Date.parse(day(last)))/86400000):3650};
+    return {id,name:state.profiles[id].name,learned:list.filter(w=>w.status==='learned').length,learning:list.filter(w=>w.status==='learning').length,due:list.filter(w=>Date.parse(w.due_at)<=Date.now()).length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):0,weekly:new Set(reviews.filter(r=>day(r.reviewed_at)>=weekStart).map(r=>r.word_index)).size,streak,last_at:last,daysAgo:last?Math.round((Date.parse(today)-Date.parse(day(last)))/86400000):3650};
   }
   function dashboard(classId){
     const classes=state.classes.filter(accessible).sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)),c=classId?state.classes.find(c=>c.id===classId):classes[0];
@@ -122,6 +122,6 @@
     const role=event.target.closest('[data-demo-role]');if(role){state.role=role.dataset.demoRole;persist();const url=new URL(location.href);url.searchParams.set('role',state.role);url.hash='overview';location.href=url;}
     if(event.target.closest('[data-demo-reset]'))reset.showModal();
     if(event.target.closest('[data-demo-cancel]'))reset.close();
-    if(event.target.closest('[data-demo-confirm]')){for(const id of [TEACHER,STUDENT]){try{localStorage.removeItem('words-session-size-'+id);localStorage.removeItem('ws-active-class-'+id);}catch{}}state=seed();persist();location.href=new URL('./',location.href);}
+    if(event.target.closest('[data-demo-confirm]')){for(const id of [TEACHER,STUDENT]){try{localStorage.removeItem('words-session-size-'+id);localStorage.removeItem('words-practice-mode-'+id);localStorage.removeItem('ws-active-class-'+id);}catch{}}state=seed();persist();location.href=new URL('./',location.href);}
   });
 })();

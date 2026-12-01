@@ -18,9 +18,14 @@ async function login(page, role) {
     await page.waitForFunction(id => document.querySelector('#class-select').value===id && !document.querySelector('#class-select').disabled && !document.querySelector('#main').inert && document.querySelector('#main h1'), env.CLASS_ID);
   }
 }
-async function practice(page) {
-  await page.locator('[data-action=practice]').first().click();
-  for(let i=0;i<5;i++) {
+async function practice(page,explicitAssignment=false) {
+  if(explicitAssignment){
+    await page.locator('[data-assignment]').first().click();
+    await page.locator('[data-practice-assignment]').click();
+  }else await page.locator('[data-action=practice]').first().click();
+  const length=Number((await page.locator('.practice-counter').innerText()).split('/')[1]);
+  assert.ok(length>=1&&length<=5,'The suggested session contains only ready words');
+  for(let i=0;i<length;i++) {
     await page.locator('[data-action=reveal]').click();
     assert.ok((await page.locator('.word-definition').innerText()).length>5);
     await page.locator('[data-review=remembered]').click();
@@ -54,13 +59,14 @@ async function practice(page) {
     assert.equal(await student.locator('[data-action=new-assignment]').count(),0);
     await practice(student);
     await student.reload();
-    await student.locator('[data-action=practice]').first().waitFor();
+    await student.locator('#workspace').waitFor({state:'visible'});
+    await student.waitForFunction(id=>document.querySelector('#class-select').value===id&&!document.querySelector('#main').inert&&document.querySelector('#main h1'),env.CLASS_ID);
     await teacher.locator('[data-go=overview]').click();
     await teacher.locator('#refresh-button').click();
     const row=teacher.locator(`tr[data-student="${env.STUDENT_ID}"]`);
     await teacher.waitForFunction(id=>document.querySelector(`tr[data-student="${id}"]`)?.textContent.includes('5 words in practice'), env.STUDENT_ID);
     assert.match(await row.innerText(),/10 \/ 35/);
-    await practice(student);
+    await practice(student,true);
     await teacher.locator('#refresh-button').click();
     await teacher.waitForFunction(id=>document.querySelector(`tr[data-student="${id}"] .nums`)?.textContent.startsWith('10'), env.STUDENT_ID);
 

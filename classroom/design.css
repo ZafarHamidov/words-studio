@@ -650,3 +650,28 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 .button.danger:hover{background:#76251f;border-color:#76251f}
 .dialog-body .deletion-warning{padding:14px 16px;border:1px solid #dfb5a9;border-radius:10px;background:#fff3ec;color:#852d25;font-size:1rem}
 #dialog:has(#delete-account-form) .dialog-body{overflow-wrap:anywhere}
+.practice-readiness{display:flex;gap:8px;flex-wrap:wrap;margin:-5px 0 21px}
+.practice-readiness button{border:1px solid #647e67;border-radius:20px;background:#294e40;color:#edf3df;padding:7px 11px;font-size:.875rem;line-height:1.5;text-align:left}
+.practice-readiness button:hover:enabled{background:#385d49;border-color:#dcedaa}
+.practice-readiness button:disabled{opacity:1;color:#b9ccb2;background:transparent;border-color:#4c6954;cursor:default}
+.review-return{display:flex;flex-direction:column;gap:17px;align-items:flex-start;padding:30px;border:1px solid #6b805e;border-radius:18px;background:#23483b;min-width:0}
+.review-return .completion-mark{margin:0;background:#dcedaa;color:#193e34}
+.review-return .eyebrow{color:#dcedaa;font-size:.8125rem}
+.review-return strong{font:500 1.6rem/1.4 'Fraunces',Georgia,serif;color:#fff9e9;overflow-wrap:anywhere}
+.review-return p{font-size:.875rem;margin:0}
+.badge.overdue{background:#fff0dd;color:#835015}
+.assignment-tabs{flex-wrap:wrap;gap:5px}
+.assignment-completion{min-width:145px}
+@media(min-width:1000px){.student-hero{padding:32px 37px;gap:26px}.hero-actions{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:13px 19px}.hero-actions .session-settings{grid-column:1/-1;text-align:left}.student-hero p{margin-bottom:19px}.hero-weekly{margin-top:21px}}
+@media(max-width:720px){.practice-readiness{gap:7px}.practice-readiness button{font-size:.8125rem;padding:7px 10px}.review-return{padding:23px}.caught-up .review-return{display:flex}.assignment-card .assignment-completion{display:block;grid-column:1/-1;min-width:0;width:100%}.assignment-completion .progress-track{max-width:none}}
+.pagination[hidden]{display:none}.page-gap{align-self:center;color:#64725c;padding:0 3px}.empty-table .text-link{margin-left:8px}
+.account-data{border-top:1px solid #dfe6d3;padding-top:22px;margin-top:25px}.account-data h3{font-size:1.2rem;margin-bottom:9px}.account-data p{font-size:1rem;line-height:1.7;color:#64725c;margin-bottom:16px}
+@media(min-width:721px) and (max-width:960px){
+  .sidebar{width:235px;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s;box-shadow:none}
+  .sidebar.open{transform:translateX(0);visibility:visible;box-shadow:10px 0 50px #20213c20}
+  .sidebar-close{display:inline-grid;position:absolute;top:24px;right:17px;color:#e4eed0;background:#254c40;border-color:#587357}
+  .page-shell{margin-left:0}.mobile-menu{display:grid!important;flex:none;color:#36552f;width:36px;height:36px;background:#edf0e3;border-radius:8px}
+  .topbar{padding:0 24px;gap:14px}.topbar-right{margin-left:auto}
+  .modal-backdrop:not([hidden]){display:block;position:fixed;inset:0;background:#1d203a44;z-index:25}
+  main{padding-left:25px;padding-right:25px}.student-hero{grid-template-columns:minmax(0,1.15fr) minmax(200px,.85fr);padding:30px;gap:25px}
+}

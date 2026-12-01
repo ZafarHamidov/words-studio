@@ -102,7 +102,7 @@ test('demo teachers create and manage assignments without a backend',async({page
 test('session lengths, single-word practice, data help, and mobile navigation work',async({page})=>{
   await open(page);
   await page.locator('[data-action=study-options]').click();
-  await page.locator('#study-options-form select').selectOption('10');
+  await page.locator('#study-options-form select[name=size]').selectOption('10');
   await page.locator('button[form=study-options-form]').click();
   await expect(page.locator('.session-settings')).toContainText('10-word');
   await page.reload();
@@ -197,6 +197,20 @@ test('exported reports preserve names and neutralize spreadsheet formulas',async
   expect(body).toContain('Not started');
 });
 
+test('students can download only their own complete word-progress report',async({page})=>{
+  await open(page);
+  await page.locator('#account-button').click();
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download my progress',exact:true}).click();
+  const file=await pending,body=require('node:fs').readFileSync(await file.path(),'utf8');
+  expect(file.suggestedFilename()).toMatch(/^words-my-progress-english-b2-/);
+  expect(body.charCodeAt(0)).toBe(0xfeff);
+  expect(body.trim().split(/\r?\n/)).toHaveLength(571);
+  expect(body).toContain('"Word number","Word","Progress"');
+  expect(body).toContain('"Learned"');expect(body).toContain('"Not started"');
+  expect(body).not.toContain('Sam Taylor');expect(body).not.toContain('Jordan Lee');
+});
+
 test('meaning quiz gives feedback, saves exactly once and persists in teacher records',async({page})=>{
   const deck=JSON.parse(require('node:fs').readFileSync('data/academic_words.json','utf8'));
   await open(page);
@@ -242,9 +256,8 @@ test('class archive pauses practice and joining, restores safely, and roster fil
   await expect(page.locator('#class-select option:checked')).toContainText('Archived');
   await role(page,'student');
   await expect(page.locator('.metric-number').first()).toHaveText('82 / 570');
-  await page.locator('[data-action=practice]').first().click();
-  await expect(page.locator('#dialog')).not.toBeVisible();
-  await expect(page.locator('#toast')).toContainText('archived');
+  await expect(page.locator('.caught-up')).toContainText('This class is archived');
+  await expect(page.locator('[data-action=practice]')).toHaveCount(0);
   await page.locator('#class-add').click();
   await page.locator('#class-form input[name=code]').fill('DEMO570');
   await page.locator('button[form=class-form]').click();

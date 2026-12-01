@@ -113,6 +113,7 @@ def main():
     assert student_state['students'][0]['correct'] == 10
     assert student_state['students'][0]['weekly'] == 5
     assert student_state['students'][0]['streak'] == 1
+    assert student_state['students'][0]['due'] == 0
     assert sum(day['reviews'] for day in student_state['activity']) == 10
     assert sum(day['learned'] for day in student_state['activity']) == 5
     assert sum(day['again'] for day in student_state['activity']) == 0
@@ -172,7 +173,7 @@ def main():
     assert call('teacher', 'ws_archive_class', archive_class)['archived'] is True
     archived = call('student', 'ws_dashboard', forbidden)
     assert archived['class']['archived'] is True
-    assert archived['classes'][0]['archived'] is True
+    assert next(item for item in archived['classes'] if item['id']==class_id)['archived'] is True
     assert archived['students'][0]['learned'] == 5
     assert len(call('teacher', 'ws_student_words', detail)) == 5
     call('student', 'ws_join_class', {'p_code': classroom['join_code']}, expected=400)
@@ -192,6 +193,10 @@ def main():
     assert anonymous.status_code in (401, 403)
     daily = requests.get(BASE + '/rest/v1/ws_daily_activity?select=*', headers=headers, timeout=30)
     assert daily.status_code == 403  # Derived totals are available only through the scoped dashboard.
+    overdue = call('teacher', 'ws_create_assignment', {'p_class_id': class_id, 'p_title': 'Overdue words', 'p_start': 100, 'p_count': 5, 'p_due': str(date.today()-timedelta(days=1))})
+    overdue_state = next(item for item in call('student', 'ws_dashboard', forbidden)['assignments'] if item['id']==overdue['id'])
+    assert overdue_state['type']=='Closed' and overdue_state['complete']==0
+    call('teacher', 'ws_archive_assignment', {'p_assignment_id':overdue['id'],'p_archived':True})
     with private.open('a', encoding='utf-8') as output:
         output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
     print('PASS: fixture login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')

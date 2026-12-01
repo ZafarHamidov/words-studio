@@ -64,3 +64,18 @@ test('teacher roster stays usable on narrow phones',async({page,browserName})=>{
   await fits(page);
   await page.screenshot({path:`output/design/${browserName}-narrow-student-detail.png`,fullPage:true});
 });
+
+test('tablet navigation gives the practice card room and closes behind account dialogs',async({page})=>{
+  await open(page,'student',820);
+  await expect(page.locator('#mobile-menu')).toBeVisible();
+  await expect(page.locator('#sidebar')).not.toBeVisible();
+  await fits(page);
+  await page.locator('#mobile-menu').click();
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await page.locator('#account-button').click();
+  await expect(page.locator('#dialog')).toBeVisible();
+  await expect(page.locator('#sidebar')).not.toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#mobile-menu')).toBeFocused();
+  await page.screenshot({path:'output/design/tablet-study-dashboard.png',fullPage:true});
+});

@@ -10,7 +10,6 @@ RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home
 COPY classroom_server.py ./
 COPY classroom ./public/classroom/
 COPY design/teacher-preview ./public/teacher-preview/
-COPY design/teacher-preview/style.css ./public/classroom/style.css
 COPY data/academic_words.json ./public/classroom/academic_words.json
 COPY data/academic_words.json ./public/teacher-preview/academic_words.json
 COPY --from=browser /build/node_modules/@supabase/supabase-js/dist/umd/supabase.js ./public/classroom/supabase.js

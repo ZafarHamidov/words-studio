@@ -1,7 +1,8 @@
 # Words
 
-English vocabulary flashcards with spaced repetition, SAT and common-word decks,
-and all 570 academic words with dictionary example sentences.
+A shared vocabulary classroom for students and English teachers, built around
+all 570 Academic Word List words with dictionary example sentences. Students
+practice and revisit words; teachers follow class and individual progress.
 
 ## Live classroom with Supabase
 
@@ -21,7 +22,7 @@ Teachers can create, edit, archive, and restore assignments; open any student's
 row to see their practiced words; change the class goal; replace joining codes;
 and export a class report. Archiving assignments preserves practice records.
 The roster supports name, progress, weekly-practice, and last-practice sorting,
-plus a Not started filter. Individual student details include assignment progress
+plus sorting by due reviews and a Not started filter. Individual student details include assignment progress
 and searchable practiced words. Assignment forms preview their selected words.
 **Class settings → Archive class** pauses new joins and reviews while retaining
 read access to the history. The teacher can restore the class and its existing code.
@@ -30,6 +31,14 @@ review. Study sessions can contain 5, 10, or 20 words, with individual-word prac
 pronunciation, a remembered/revisit recap, and a repeat-missed-words action. Space
 reveals a meaning; 1 selects Review again and 2 selects Remembered. Each answer
 is saved individually, including safe retries after connection failures.
+Mixed practice takes due reviews from the entire class deck before adding new
+words from the earliest unfinished assignment. Overdue assignments remain in
+focus. **Practice options** also offers due-only and new-word-only sessions;
+suggestions stop when no words are ready and show the next review time. Choosing
+a specific word or assignment still allows deliberate early revision. Student
+assignment cards show word-level progress and separate completed work.
+Deck search accepts words, meanings, exact numbers such as `#120`, and ranges
+such as `120–135`.
 The meaning quiz offers four definitions, immediate feedback, and an explicit
 save-and-continue step. Its correct and missed choices use the same practice
 progress system; it is not an exam. The four-week practice calendar and weekly
@@ -39,6 +48,9 @@ speech, keeping alternate meanings distinct from the original word-list hint.
 Both roles can update their display name, change a password, and open
 **How Words works** from their account panel. The dashboard refreshes every
 20 seconds; **Refresh** loads the latest results immediately.
+During practice, every answer is saved immediately; the dashboard summary
+refreshes once at the end or when the session closes. A summary refresh failure
+does not turn a confirmed answer into a failed save.
 Password fields include Show/Hide controls; account password changes require
 matching confirmation and verification of the current password.
 **Your account → Delete account** permanently removes the signed-in account,
@@ -51,6 +63,10 @@ Deleting the account removes its refresh sessions; old access tokens have no
 remaining profile or class membership with which to access classroom records.
 
 Reports include per-student weekly goals and a dated CSV with class context.
+Teachers can see due-review counts in the roster and class report. Students can
+use **Your account → Download my progress** for a spreadsheet of all 570 words,
+their own review counts, and their current class progress. It is a readable
+report, not a restorable account backup.
 CSV files include fixed last-practice dates, a UTF-8 marker for names in Excel,
 and protection against names being interpreted as spreadsheet formulas.
 The footer links to help, a plain-language explanation of account data, and the
@@ -85,6 +101,11 @@ Daily activity is maintained in the same transaction as each new review, behind
 the scoped dashboard function. Duplicate review IDs do not increment its totals.
 Activity charts and streaks read daily summaries; difficult-word reports use
 bounded word-progress counters. Raw review history remains intact.
+The dashboard aggregates weekly words, streaks, and assignment completion in
+sets, using covering and learned-word indexes instead of repeated per-student
+history queries. `classroom/study-model.js` holds the pure study-planning and
+word-search rules. Classroom styling is owned by `classroom/base.css`,
+`cloud.css`, and `design.css`; it no longer depends on the older prototype's CSS.
 For another Supabase project, apply the migrations, update this public config,
 and configure the Auth site/redirect URL to the new `/classroom/` address.
 See [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
@@ -177,8 +198,9 @@ accounts or progress. Screenshots are saved to `output/design/` and checked by t
 **Verify classroom design** workflow.
 The suite includes automated WCAG AA checks for representative screens, mobile
 navigation and focus behavior, text enlarged to 200%, and WebKit phone checks.
-Run `python -m unittest discover -s tests -p test_classroom_server.py` for public
-server transport checks. `scripts/test_classroom_api.py` exercises the real
+Run `python -m unittest discover -s tests -p 'test_*.py'` for public server and
+safe build-output checks, and `node --test tests/study-model.test.cjs` for study
+planning and word search. `scripts/test_classroom_api.py` exercises the real
 Supabase access rules with explicitly marked, temporary test accounts; clean up
 those exact accounts after testing.
 
