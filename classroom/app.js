@@ -25,7 +25,7 @@
 
   let client,session=null,data=null,deck=[],view='overview',filter='all',search='',page=1,wordSearch='',wordLimit=18,practice=null,generation=0,authMode='login',pendingEmail='',recoveryReady=false;
 
-  let toastTimer,wordFilter='all',assignmentArchived=false,preferredSessionSize=null,rosterSort='name',studentWordDetails=null;
+  let toastTimer,wordFilter='all',assignmentArchived=false,preferredSessionSize=null,rosterSort='name',studentWordDetails=null,dialogOpener=null;
 
   const isDemo = () => window.WORDS_STUDIO_CONFIG?.demo===true;
   const teacher = () => data?.profile.role==='teacher';
@@ -67,7 +67,7 @@
 
   function closeDialog(){window.speechSynthesis?.cancel();$('dialog').close();practice=null;}
 
-  function dialog(title,body,footer=''){studentWordDetails=null;delete $('dialog').dataset.studentId;$('dialog').innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${body}${footer?`<div class="dialog-footer">${footer}</div>`:''}`;if(!$('dialog').open)$('dialog').showModal();}
+  function dialog(title,body,footer=''){if(!$('dialog').open)dialogOpener=document.activeElement;studentWordDetails=null;delete $('dialog').dataset.studentId;$('dialog').innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${body}${footer?`<div class="dialog-footer">${footer}</div>`:''}`;if(!$('dialog').open)$('dialog').showModal();}
 
   let passwordFieldId=0;
   function passwordControl(name,label,autocomplete,minimum=0){
@@ -573,8 +573,15 @@
   document.addEventListener('keydown',event=>{if(practice?.mode==='quiz'&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(['1','2','3','4'].includes(event.key)||(event.key==='Enter'&&practice.choice!==null)){event.preventDefault();if(event.repeat)return;if(practice.choice===null&&practice.options&&/^[1-4]$/.test(event.key))chooseQuiz(practice.options[Number(event.key)-1]);else if(event.key==='Enter'&&practice.choice!==null)recordReview(practice.choice===practice.queue[practice.position]?'remembered':'again');return;}}if(practice?.mode!=='quiz'&&practice&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(event.repeat){if([' ','1','2'].includes(event.key))event.preventDefault();return;}if(event.key===' '&&!practice.revealed&&!event.target.closest('[data-speak-word]')){event.preventDefault();practice.revealed=true;renderPractice();return;}if(practice.revealed&&['1','2'].includes(event.key)){event.preventDefault();recordReview(event.key==='1'?'again':'remembered');return;}}const row=event.target.closest('tr[data-student]');if(row&&['Enter',' '].includes(event.key)){event.preventDefault();showStudent(row.dataset.student);}if(event.key==='Escape'&&$('sidebar').classList.contains('open'))mobileNavigation(false);});
 
   $('dialog').addEventListener('close',()=>{
+    if($('dialog').open)return;
+    const opener=dialogOpener;dialogOpener=null;
     window.speechSynthesis?.cancel();practice=null;studentWordDetails=null;delete $('dialog').dataset.studentId;
-    queueMicrotask(()=>{if(!$('workspace').hidden&&(document.activeElement===document.body||(narrowNavigation.matches&&!$('sidebar').classList.contains('open')&&document.activeElement.closest('#sidebar'))))$('main').focus({preventScroll:true});});
+    queueMicrotask(()=>{
+      if($('dialog').open||$('workspace').hidden)return;
+      if(narrowNavigation.matches&&opener?.closest('#sidebar')&&!$('sidebar').classList.contains('open'))$('mobile-menu').focus({preventScroll:true});
+      else if(opener?.isConnected&&!opener.closest('[inert]')&&getComputedStyle(opener).visibility!=='hidden')opener.focus({preventScroll:true});
+      else $('main').focus({preventScroll:true});
+    });
   });
   $('modal-backdrop').onclick=()=>mobileNavigation(false);
   const narrowNavigation=matchMedia('(max-width:720px)');

@@ -23,7 +23,8 @@ test('mobile navigation keeps focus inside and restores the page on closing or r
   await page.locator('#account-button').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('#dialog')).not.toBeVisible();
-  await expect(page.locator('#main')).toBeFocused();
+  await expect(page.locator('#mobile-menu')).toBeFocused();
+  await expect(page.locator('.page-shell')).toHaveJSProperty('inert',false);
   await page.locator('#mobile-menu').click();
   await page.locator('#navigation [data-go=deck]').click();
   await expect(page.locator('#word-search')).toBeVisible();
