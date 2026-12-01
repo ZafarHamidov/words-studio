@@ -11,6 +11,7 @@ import re
 import shutil
 import sqlite3
 from contextlib import closing
+from build_demo import build_demo
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,6 +47,7 @@ def build(output):
         shutil.copyfile(preview / 'style.css', classroom_output / 'style.css')
         shutil.copyfile(sdk, classroom_output / 'supabase.js')
         shutil.copyfile(output / 'data/academic_words.json', classroom_output / 'academic_words.json')
+        build_demo(classroom_output, output / 'demo')
     print(f'Built GitHub Pages site: {output}')
 
 

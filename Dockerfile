@@ -14,6 +14,9 @@ COPY design/teacher-preview/style.css ./public/classroom/style.css
 COPY data/academic_words.json ./public/classroom/academic_words.json
 COPY data/academic_words.json ./public/teacher-preview/academic_words.json
 COPY --from=browser /build/node_modules/@supabase/supabase-js/dist/umd/supabase.js ./public/classroom/supabase.js
+COPY demo ./demo/
+COPY scripts/build_demo.py ./scripts/build_demo.py
+RUN python scripts/build_demo.py --classroom-dir public/classroom --output public/demo
 USER app
 EXPOSE 8080
 CMD ["python", "classroom_server.py"]
