@@ -30,6 +30,7 @@ function fixture(role) {
 async function open(page, role = null, path = '', failReview = false, counts = null) {
   const state = fixture(role || 'student');
   if(counts)state.students=state.students.slice(0,counts.length).map((student,i)=>({...student,...counts[i]}));
+  await page.route('**/classroom/config.js',route=>route.fulfill({contentType:'application/javascript',body:"window.WORDS_STUDIO_CONFIG={url:'https://fixture.invalid',publishableKey:'fixture',emailDeliveryReady:false};"}));
   await page.route('**/classroom/supabase.js', route => route.fulfill({ contentType: 'application/javascript', body: `
     (() => {
       let state = ${JSON.stringify(state)}, session = ${role ? `{user:{id:${JSON.stringify(role)},email:'fixture@example.com'}}` : 'null'}, callback;
