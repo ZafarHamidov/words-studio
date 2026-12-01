@@ -29,6 +29,7 @@ test('public demo is isolated, practice persists, and teacher reports reflect th
   await expect(page.locator('.session-results')).toContainText('4');
   await expect(page.locator('.session-results')).toContainText('1');
   await expect(page.locator('.session-word-list button')).toHaveCount(5);
+  await expect(page.getByRole('button',{name:'Finish session',exact:true})).toBeInViewport({ratio:1});
   await page.screenshot({path:'output/design/demo-session-complete.png',fullPage:true});
   await page.getByRole('button',{name:'Finish session',exact:true}).click();
   await page.reload();
