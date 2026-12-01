@@ -12,6 +12,8 @@ import shutil
 import sqlite3
 from contextlib import closing
 from build_demo import build_demo
+from build_classroom_deck import build_classroom_deck
+from compress_public import compress_public
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,8 +48,10 @@ def build(output):
         shutil.copytree(classroom, classroom_output, dirs_exist_ok=True)
         shutil.copyfile(preview / 'style.css', classroom_output / 'style.css')
         shutil.copyfile(sdk, classroom_output / 'supabase.js')
-        shutil.copyfile(output / 'data/academic_words.json', classroom_output / 'academic_words.json')
+        build_classroom_deck(ROOT / 'data/academic_words.json', classroom_output / 'academic_words.json')
         build_demo(classroom_output, output / 'demo')
+        compress_public(classroom_output)
+        compress_public(output / 'demo')
     print(f'Built GitHub Pages site: {output}')
 
 

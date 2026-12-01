@@ -3,14 +3,33 @@ import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
+
+
+def accepts_gzip(header):
+    encodings = {}
+    for value in header.lower().split(','):
+        name, *parameters = value.strip().split(';')
+        quality = 1.0
+        for parameter in parameters:
+            key, _, content = parameter.strip().partition('=')
+            if key == 'q':
+                try:
+                    quality = float(content)
+                except ValueError:
+                    quality = 0.0
+        encodings[name] = quality
+    return encodings.get('gzip', encodings.get('*', 0)) > 0
 
 
 class ClassroomHandler(SimpleHTTPRequestHandler):
+    compressed = False
+
     def list_directory(self, path):
         self.send_error(404)
 
     def do_GET(self):
+        self.compressed = False
         route = urlsplit(self.path)
         if route.path == '/api/health':
             body = b'{"status":"ok","edition":"classroom"}'
@@ -31,7 +50,29 @@ class ClassroomHandler(SimpleHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def send_head(self):
+        self.compressed = False
+        route = urlsplit(self.path)
+        source = Path(self.translate_path(route.path))
+        if (source.suffix in {'.html', '.css', '.js', '.json', '.svg'}
+                and source.is_file() and source.with_name(source.name + '.gz').is_file()
+                and accepts_gzip(self.headers.get('Accept-Encoding', ''))):
+            self.compressed = True
+            original = self.path
+            self.path = urlunsplit((route.scheme, route.netloc, route.path + '.gz', route.query, route.fragment))
+            try:
+                return super().send_head()
+            finally:
+                self.path = original
+        return super().send_head()
+
+    def guess_type(self, path):
+        return super().guess_type(path[:-3] if self.compressed and path.endswith('.gz') else path)
+
     def end_headers(self):
+        self.send_header('Vary', 'Accept-Encoding')
+        if self.compressed:
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Frame-Options', 'DENY')

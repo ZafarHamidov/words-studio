@@ -16,6 +16,7 @@ jobs:
           python-version: '3.14'
       - name: Validate and build image
         run: |
+          python -m unittest discover -s tests -p test_classroom_server.py
           docker compose config --quiet
           docker build --tag words-studio:test .
           test "$(docker run --rm --entrypoint id words-studio:test -u)" != "0"
@@ -35,6 +36,10 @@ jobs:
           assert b'Your classroom' in get('/classroom/').read()
           assert len(json.load(get('/classroom/academic_words.json'))) == 570
           assert len(get('/classroom/supabase.js').read()) > 10000
+          import gzip
+          compressed = urllib.request.urlopen(urllib.request.Request(base + '/classroom/academic_words.json', headers={'Accept-Encoding':'gzip'}))
+          assert compressed.headers['Content-Encoding'] == 'gzip'
+          assert len(json.loads(gzip.decompress(compressed.read()))) == 570
           assert get('/classroom/fonts/dm-sans-latin.woff2').read(4) == b'wOF2'
           demo = get('/demo/').read()
           assert b'demo.js' in demo and b'supabase.js' not in demo and b'config.js' not in demo
