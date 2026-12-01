@@ -55,9 +55,9 @@
     return {id,name:state.profiles[id].name,learned:list.filter(w=>w.status==='learned').length,learning:list.filter(w=>w.status==='learning').length,attempts,accuracy:attempts?Math.round(correct/attempts*100):0,weekly:new Set(reviews.filter(r=>day(r.reviewed_at)>=weekStart).map(r=>r.word_index)).size,streak,last_at:last,daysAgo:last?Math.round((Date.parse(today)-Date.parse(day(last)))/86400000):3650};
   }
   function dashboard(classId){
-    const classes=state.classes.filter(accessible),c=classId?state.classes.find(c=>c.id===classId):classes[0];
+    const classes=state.classes.filter(accessible).sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)),c=classId?state.classes.find(c=>c.id===classId):classes[0];
     if(classId)check(c&&accessible(c),'This class is private.');
-    const result={profile:state.profiles[viewer()],classes:classes.map(c=>({id:c.id,name:c.name})),class:c||null,students:[],assignments:[],activity:[],wordProgress:[],troubleWords:[]};
+    const result={profile:state.profiles[viewer()],classes:classes.map(c=>({id:c.id,name:c.name,archived:!!c.archived})),class:c||null,students:[],assignments:[],activity:[],wordProgress:[],troubleWords:[]};
     if(!c)return result;
     const teacher=owns(c.id),members=state.members.filter(m=>m.class_id===c.id&&(teacher||m.student_id===viewer()));
     result.students=members.map(m=>summary(c.id,m.student_id));
@@ -80,6 +80,7 @@
       case 'ws_review':{
         check(member(args.p_class_id),'Join a class before practicing.');
         if(state.reviews.some(r=>r.id===args.p_event_id))return {saved:true,duplicate:true};
+        check(!state.classes.find(c=>c.id===args.p_class_id)?.archived,'This class is archived. Your saved progress is still available.');
         check(args.p_word_index>=1&&args.p_word_index<=570&&['again','remembered'].includes(args.p_answer),'Invalid review.');
         let w=words(args.p_class_id,viewer()).find(w=>w.word_index===args.p_word_index);
         if(!w){w={class_id:args.p_class_id,student_id:viewer(),word_index:args.p_word_index,total_reviews:0,correct_reviews:0,success_streak:0};state.progress.push(w);}
@@ -98,8 +99,9 @@
         const c=state.classes.find(c=>c.id===args.p_class_id);Object.assign(c,{name:args.p_name.trim(),weekly_goal:args.p_goal});return c;
       }
       case 'ws_join_class':{
-        check(state.role==='student','Choose Student to join a class.');const c=state.classes.find(c=>c.join_code===args.p_code.replace(/[^a-z0-9]/gi,'').toUpperCase());check(c,'That class code was not found.');if(!member(c.id))state.members.push({class_id:c.id,student_id:viewer()});return {id:c.id,name:c.name};
+        check(state.role==='student','Choose Student to join a class.');const c=state.classes.find(c=>c.join_code===args.p_code.replace(/[^a-z0-9]/gi,'').toUpperCase());check(c,'That class code was not found.');check(!c.archived,'This class is archived. Ask your teacher for an active class code.');if(!member(c.id))state.members.push({class_id:c.id,student_id:viewer()});return {id:c.id,name:c.name};
       }
+      case 'ws_archive_class':{check(owns(args.p_class_id),'Only the class teacher can archive this class.');const c=state.classes.find(c=>c.id===args.p_class_id);c.archived=args.p_archived;return c;}
       case 'ws_rotate_join_code':{check(owns(args.p_class_id),'Only the teacher can replace this code.');const c=state.classes.find(c=>c.id===args.p_class_id);c.join_code=crypto.randomUUID().slice(0,8).toUpperCase();return c;}
       case 'ws_create_assignment':{check(owns(args.p_class_id),'Only the class teacher can assign words.');const a={id:crypto.randomUUID(),class_id:args.p_class_id,...assignmentFields(args),archived:false,created_at:now()};state.assignments.push(a);return a;}
       case 'ws_update_assignment':{const a=assignment(args);Object.assign(a,assignmentFields(args));return a;}
@@ -109,10 +111,10 @@
   }
   window.WORDS_STUDIO_CONFIG=Object.freeze({url:'https://demo.invalid',publishableKey:'demo',emailDeliveryReady:false,demo:true});
   window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id:viewer(),email:state.role+'@demo.example'}}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null})},rpc:async(name,args={})=>{try{const data=run(name,args);persist();return {data:structuredClone(data),error:null};}catch(error){return {data:null,error:{message:error.message}};}}})};
-  const bar=document.createElement('div');bar.className='demo-bar';bar.setAttribute('aria-label','Demo controls');
-  bar.innerHTML=`<div class="demo-label"><strong>DESIGN DEMO</strong><span>Sample classroom · Saved only in this browser</span></div><div class="demo-controls"><div class="demo-roles" aria-label="Choose demo role"><button data-demo-role="student" aria-pressed="${state.role==='student'}">Student</button><button data-demo-role="teacher" aria-pressed="${state.role==='teacher'}">Teacher</button></div><button class="demo-reset" data-demo-reset>Reset demo</button><a href="../classroom/">Open real app ↗</a></div>`;
+  const bar=document.createElement('div');bar.className='demo-bar';bar.setAttribute('role','region');bar.setAttribute('aria-label','Demo controls');
+  bar.innerHTML=`<div class="demo-label"><strong>DESIGN DEMO</strong><span>Sample classroom · Saved only in this browser</span></div><div class="demo-controls"><div class="demo-roles" role="group" aria-label="Choose demo role"><button data-demo-role="student" aria-pressed="${state.role==='student'}">Student</button><button data-demo-role="teacher" aria-pressed="${state.role==='teacher'}">Teacher</button></div><button class="demo-reset" data-demo-reset>Reset demo</button><a href="../classroom/">Open real app</a></div>`;
   document.body.prepend(bar);
-  const reset=document.createElement('dialog');reset.className='demo-reset-dialog';reset.innerHTML='<div class="dialog-header"><h2>Reset the sample classroom?</h2></div><div class="dialog-body"><p>This restores the demo’s fictional students, assignments, and practice. Your real account and learning records are not affected.</p></div><div class="dialog-footer"><button class="button" data-demo-cancel>Keep exploring</button><button class="button primary" data-demo-confirm>Reset sample data</button></div>';document.body.append(reset);
+  const reset=document.createElement('dialog');reset.className='demo-reset-dialog';reset.setAttribute('aria-label','Reset the sample classroom');reset.innerHTML='<div class="dialog-header"><h2>Reset the sample classroom?</h2></div><div class="dialog-body"><p>This restores the demo’s fictional students, assignments, and practice. Your real account and learning records are not affected.</p></div><div class="dialog-footer"><button class="button" data-demo-cancel>Keep exploring</button><button class="button primary" data-demo-confirm>Reset sample data</button></div>';document.body.append(reset);
   document.addEventListener('click',event=>{
     const role=event.target.closest('[data-demo-role]');if(role){state.role=role.dataset.demoRole;persist();const url=new URL(location.href);url.searchParams.set('role',state.role);url.hash='overview';location.href=url;}
     if(event.target.closest('[data-demo-reset]'))reset.showModal();

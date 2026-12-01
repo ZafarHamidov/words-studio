@@ -137,6 +137,25 @@ def main():
     call('student', 'ws_join_class', {'p_code': classroom['join_code']}, expected=400)
     assert call('student', 'ws_join_class', {'p_code': replacement['join_code']})['id'] == class_id
     classroom = replacement
+    # Archive is reversible, owner-only, and preserves all historical records.
+    archive_class = {'p_class_id': class_id, 'p_archived': True}
+    call('student', 'ws_archive_class', archive_class, expected=403)
+    call('teacher2', 'ws_archive_class', archive_class, expected=403)
+    call(None, 'ws_archive_class', archive_class, expected=401)
+    assert call('teacher', 'ws_archive_class', archive_class)['archived'] is True
+    archived = call('student', 'ws_dashboard', forbidden)
+    assert archived['class']['archived'] is True
+    assert archived['classes'][0]['archived'] is True
+    assert archived['students'][0]['learned'] == 5
+    assert len(call('teacher', 'ws_student_words', detail)) == 5
+    call('student', 'ws_join_class', {'p_code': classroom['join_code']}, expected=400)
+    call('student', 'ws_review', {'p_class_id': class_id, 'p_word_index': 6, 'p_answer': 'remembered', 'p_event_id': str(uuid.uuid4())}, expected=403)
+    # A retry of an already saved event is still acknowledged after archiving.
+    assert review('student', class_id, 1, event=event)['duplicate'] is True
+    call('teacher', 'ws_archive_class', {**archive_class, 'p_archived': False})
+    assert call('student', 'ws_dashboard', forbidden)['students'][0]['learned'] == 5
+    assert call('student', 'ws_join_class', {'p_code': classroom['join_code']})['id'] == class_id
+    assert review('student', class_id, 6)['status'] == 'learning'
     headers = {'apikey': KEY, 'Authorization': 'Bearer ' + actors['student']['access_token']}
     leaked = requests.get(BASE + '/rest/v1/ws_word_progress', headers=headers, params={'student_id': 'eq.' + actors['student2']['id'], 'select': '*'}, timeout=30)
     assert leaked.status_code == 200 and leaked.json() == []

@@ -466,3 +466,108 @@ dialog::backdrop { background:#102f287a; backdrop-filter:blur(4px); }
   *,*:before,*:after { transition:none!important; animation:none!important; scroll-behavior:auto!important; }
   .word-card:hover { transform:none; }
 }
+
+/* A more readable classroom: generous controls and a roster with room to breathe. */
+:root { font-size:100%; }
+.page-heading p,.student-hero p,.dialog-body>p,.help-copy p,.word-card p { font-size:1rem; }
+.button,.filter-tab,.text-link,.search-field input,.progress-filter select { font-size:.875rem; }
+.metric-label,.panel-subtitle,.assignment-label p,.assignment-meta,.assignment-footer,
+.student-name small,.table-progress .nums span,.cloud-bar small,.table-footer,
+.hero-weekly small,.hero-weekly>div>span,.hero-weekly strong span,.session-settings,
+.study-shortcuts,.session-word-list small,.report-goal small,.report-note,.footer-links button,
+.footer-links a,.page-footer,.deck-count,.source-link,.student-word small { font-size:.8125rem; }
+.eyebrow,.page-eyebrow,.hero-label,.insight>.eyebrow { font-size:.75rem; letter-spacing:1.4px; }
+.metric-foot,.badge,.count-pill,.status,.cloud-roster th,.preview-label { font-size:.75rem; }
+.cloud-roster td,.student-name strong,.table-progress .nums { font-size:.875rem; }
+.cloud-roster th { font-weight:600; }
+.cloud-roster th { color:#53674e; }
+.student-name .avatar { width:36px; height:36px; font-size:.75rem; }
+.teacher-layout { grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr); }
+.teacher-primary { display:contents; }
+.teacher-layout .student-panel { grid-column:1/-1; }
+.teacher-aside { grid-column:2; grid-row:2; }
+.teacher-primary>section:not(.student-panel) { grid-column:1; }
+.table-toolbar { display:flex; flex-direction:column; align-items:stretch; gap:15px; }
+.table-toolbar .tab-group { flex-wrap:wrap; }
+.filter-tab { min-height:42px; }
+.roster-tools { display:flex; align-items:center; gap:15px; }
+.roster-tools .search-field { flex:1; min-width:140px; width:auto; }
+.sort-field { display:flex; gap:10px; align-items:center; color:#4e654c; font-size:.8125rem; }
+.sort-field select { min-height:42px; max-width:180px; }
+select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd; border-radius:8px; background-color:#fffefa; color:#284935; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4 3 3 3-3' fill='none' stroke='%23516b49' stroke-width='1.5'/%3E%3C/svg%3E"); background-position:right 12px center; background-repeat:no-repeat; }
+.page-footer,.cloud-bar small,.page-eyebrow,.student-name small,.table-progress .nums span,
+.hero-phonetic,.hero-card-bottom,.hero-card-top,.hero-card-top>span:last-child>span { color:#53674e; }
+.search-field input::placeholder { color:#5f7058; }
+.sidebar nav a,.class-picker,.sidebar .brand small,.teacher-profile small,.nav-label { font-size:.8125rem; }
+.sidebar nav a { font-size:.9375rem; }
+.brand small { letter-spacing:1px!important; }
+.sidebar .nav-count { font-size:.75rem; }
+.deck-note strong,.deck-note p,.deck-note button { font-size:.875rem; }
+.teacher-profile strong { font-size:.875rem; }
+.button.tiny { min-height:40px; font-size:.8125rem; }
+.icon-button { min-width:40px; min-height:40px; }
+.hero-quiz-link { color:#edf5d3; font-size:.875rem; text-decoration:underline; text-underline-offset:5px; padding:6px 0; min-height:36px; }
+.hero-quiz-link:hover { color:#fff; }
+.hero-weekly strong { font-size:1rem; }
+.hero-card-caption { font-size:.8125rem; }
+.archive-notice { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:22px; background:#ecefe3; border:1px solid #d2dcc3; border-radius:14px; margin-bottom:25px; }
+.archive-notice strong { font-size:1rem; }
+.archive-notice p { font-size:.875rem; line-height:1.7; margin-top:5px; color:#4e6548; }
+.quiz-card { text-align:left; }
+.quiz-card .word-detail-heading,.quiz-card .word-pronunciation { text-align:center; }
+.quiz-prompt { color:#4c6645; font-size:.9375rem; line-height:1.6; margin-bottom:17px; }
+.quiz-options { display:grid; gap:10px; }
+.quiz-option { display:flex; align-items:center; gap:13px; width:100%; text-align:left; padding:15px; border:1px solid #d7dfcd; border-radius:12px; background:#fffefa; color:#284333; font-size:.9375rem; line-height:1.6; }
+.quiz-option:hover:not(:disabled) { background:#edf3df; border-color:#78965d; }
+.quiz-option:disabled { opacity:1; }
+.choice-letter { display:grid; place-items:center; width:30px; height:30px; border-radius:7px; background:#edf1e4; color:#4b6840; font-size:.8125rem; font-weight:650; flex-shrink:0; }
+.quiz-option.correct { border:2px solid #37714d; padding:14px; background:#edf5e6; }
+.quiz-option.incorrect { border:2px solid #956026; padding:14px; background:#fff3df; }
+.choice-result { margin-left:auto; color:#315b3b; font-size:.75rem; font-weight:650; }
+.quiz-option.incorrect .choice-result { color:#7f4d24; }
+.quiz-feedback { background:#f0f4e7; border-radius:12px; padding:18px; margin:20px 0 12px; color:#31573b; font-size:.9375rem; line-height:1.7; }
+.quiz-feedback p { margin-top:7px; }
+.quiz-feedback .example-sentence { font-size:.9375rem; margin-bottom:0; }
+.practice-meta .eyebrow { color:#526d44; }
+.study-shortcuts { color:#52654a; }
+.dialog-field { font-size:.875rem; }
+.dialog-field input,.dialog-field select { font-size:1rem; min-height:46px; }
+.auth-story-demo { font-size:.875rem; }
+.auth-note { color:#52654b!important; font-size:.875rem!important; }
+.auth-demo-link>span { font-size:.8125rem; }.auth-demo-link strong { font-size:.9375rem; }
+.auth-security { color:#53674e; font-size:.8125rem; }
+.auth-card-footer { font-size:.8125rem; }
+@media(max-width:1100px) {
+  .teacher-layout { grid-template-columns:1fr; }
+  .teacher-aside,.teacher-primary>section:not(.student-panel) { grid-column:1; grid-row:auto; }
+}
+@media(max-width:720px) {
+  .page-heading p,.student-hero p { font-size:.9375rem; }
+  .page-heading h1 { font-size:2rem; }
+  .table-toolbar { padding:16px; }
+  .roster-tools { flex-wrap:wrap; gap:12px; }
+  .roster-tools .search-field { flex-basis:100%; }
+  .sort-field { width:100%; justify-content:space-between; }
+  .sort-field select { max-width:none; flex:1; }
+  .filter-tab { font-size:.8125rem; padding:9px 8px; }
+  .filter-tab .number { font-size:.75rem; }
+  .cloud-roster td,.student-name strong,.table-progress .nums { font-size:.8125rem; }
+  .student-name small,.cloud-roster .status,.cloud-roster th,.cloud-roster .nums span { font-size:.75rem; }
+  .student-name .avatar { display:none; }
+  .cloud-roster td,.cloud-roster th { padding:15px 11px; }
+  .hero-actions { align-items:stretch; gap:8px; }
+  .hero-quiz-link { text-align:center; }
+  .archive-notice { align-items:stretch; flex-direction:column; gap:14px; padding:19px; }
+  .quiz-card { padding:22px 18px; }
+  .quiz-option { padding:13px 11px; gap:10px; font-size:.875rem; flex-wrap:wrap; }
+  .quiz-option>span:nth-child(2) { flex:1; min-width:0; }
+  .quiz-option.correct,.quiz-option.incorrect { padding:12px 10px; }
+  .choice-result { flex-basis:100%; padding-left:40px; }
+  .practice-buttons .button,.dialog-footer .button { font-size:.875rem; }
+  .practice-prompt { font-size:1rem; }
+  .session-word-list button { font-size:.875rem; }
+  .session-results span { font-size:.8125rem; }
+  .auth-story-demo { right:25px; font-size:.8125rem; }
+  .page-footer { padding-top:20px; font-size:.75rem; gap:14px; }
+  .footer-links { gap:22px; }
+}
