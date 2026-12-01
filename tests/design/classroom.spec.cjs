@@ -1,0 +1,120 @@
+// Isolated design fixtures. No real accounts, credentials, or database writes.
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const deck = JSON.parse(fs.readFileSync('data/academic_words.json', 'utf8'));
+
+function fixture(role) {
+  const now = new Date();
+  const student = { id: 'student', name: 'Alex Morgan', learned: 82, learning: 16, attempts: 196, accuracy: 92, weekly: 12, streak: 4, daysAgo: 0, last_at: now.toISOString() };
+  const classroom = { id: 'classroom', name: 'English B2', teacher_id: 'teacher', weekly_goal: 35, join_code: 'WORDS12345' };
+  return {
+    profile: { id: role, name: role === 'teacher' ? 'Sam Taylor' : student.name, role },
+    class: classroom,
+    classes: [{ id: classroom.id, name: classroom.name }],
+    students: role === 'teacher' ? [student,
+      { ...student, id: 'sam', name: 'Sam Walker', learned: 42, learning: 11, weekly: 18, accuracy: 73, attempts: 120, streak: 2 },
+      { ...student, id: 'jordan', name: 'Jordan Lee', learned: 0, learning: 0, weekly: 0, attempts: 0, streak: 0, last_at: null },
+    ] : [student],
+    assignments: [{ id: 'assignment', title: 'Academic essentials', start: 81, count: 35, due: '2027-01-15', type: 'Active', archived: false, complete: role === 'teacher' ? 1 : 0 }],
+    activity: [10, 5, 0, 9, 14, 2, 31].map((reviews, i) => {
+      const d = new Date(now); d.setDate(d.getDate() - 6 + i);
+      return { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(d), reviews };
+    }),
+    wordProgress: role === 'teacher' ? [] : Array.from({ length: 98 }, (_, i) => ({
+      word_index: i + 1, status: i < 82 ? 'learned' : 'learning', due_at: new Date(i < 82 ? now.getTime() + 86400000 : now.getTime() - 3600000).toISOString(), total_reviews: 2, correct_reviews: i < 82 ? 2 : 1,
+    })),
+    troubleWords: [{ word_index: 84, missed: 35, attempts: 12 }, { word_index: 103, missed: 25, attempts: 8 }],
+  };
+}
+
+async function open(page, role = null, path = '') {
+  const state = fixture(role || 'student');
+  await page.route('**/classroom/supabase.js', route => route.fulfill({ contentType: 'application/javascript', body: `
+    (() => {
+      let state = ${JSON.stringify(state)}, session = ${role ? `{user:{id:${JSON.stringify(role)},email:'fixture@example.com'}}` : 'null'}, callback;
+      window.fixtureReviews = [];
+      window.supabase = {createClient:() => ({
+        auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};}},
+        rpc:async(name,args)=>{
+          if(name==='ws_review'){
+            window.fixtureReviews.push(args);
+            return {data:{saved:true},error:null};
+          }
+          if(name==='ws_dashboard')return {data:structuredClone(state),error:null};
+          return {data:[],error:null};
+        }
+      })};
+    })();` }));
+  await page.goto('/classroom/' + path);
+  await (role ? page.locator('#workspace') : page.locator('#auth-form')).waitFor({ state: 'visible' });
+}
+
+async function noOverflow(page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+test('sign-in and signup keep clear controls and Student default at every size', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
+  await expect(page.locator('.auth-story')).toBeVisible();
+  await noOverflow(page);
+  await page.screenshot({ path: 'output/design/auth-desktop.png', fullPage: true });
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.locator('select[name=role]')).toHaveValue('student');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await expect(page.locator('#auth-form button[type=submit]')).toBeVisible();
+  await page.screenshot({ path: 'output/design/signup-mobile.png', fullPage: true });
+});
+
+test('the student home previews the actual next word and saves the chosen answer', async ({ page }) => {
+  await open(page, 'student');
+  await expect(page.locator('.hero-vocab-card h3')).toHaveText(deck[82].word);
+  await page.screenshot({ path: 'output/design/student-desktop.png', fullPage: true });
+  await page.locator('[data-action=practice]').first().click();
+  await expect(page.locator('.word-detail-heading')).toHaveText(deck[82].word);
+  await expect(page.locator('.practice-dots span')).toHaveCount(5);
+  await page.getByRole('button', { name: /Show meaning/ }).click();
+  await expect(page.locator('.word-definition')).toHaveText(deck[82].hint);
+  await expect(page.locator('.example-sentence')).toBeVisible();
+  await page.screenshot({ path: 'output/design/practice-desktop.png', fullPage: true });
+  await page.getByRole('button', { name: /Remembered/ }).click();
+  await expect(page.locator('.practice-counter')).toHaveText('2 / 5');
+  const reviews = await page.evaluate(() => window.fixtureReviews);
+  expect(reviews).toHaveLength(1);
+  expect(reviews[0]).toMatchObject({ p_word_index: 83, p_answer: 'remembered', p_class_id: 'classroom' });
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await expect(page.locator('.hero-button')).toBeVisible();
+  await page.screenshot({ path: 'output/design/student-mobile.png', fullPage: true });
+  await page.locator('#mobile-menu').click();
+  await page.locator('#navigation [data-go=deck]').click();
+  await page.locator('#word-filter').selectOption('learned');
+  await expect(page.locator('#word-count')).toHaveText('82 words');
+  await noOverflow(page);
+  await page.screenshot({ path: 'output/design/deck-mobile.png', fullPage: true });
+  await page.locator('[data-word]').first().click();
+  await expect(page.locator('#dialog .word-detail-heading')).toBeVisible();
+  await noOverflow(page);
+});
+
+test('the teacher sees the roster first, with functional filters on mobile', async ({ page }) => {
+  await open(page, 'teacher');
+  await expect(page.locator('#student-rows tr[data-student]')).toHaveCount(3);
+  await page.screenshot({ path: 'output/design/teacher-desktop.png', fullPage: true });
+  await page.locator('[data-filter=attention]').click();
+  await expect(page.locator('#student-rows tr[data-student]')).toHaveCount(1);
+  await page.locator('[data-filter=all]').click();
+  await page.locator('#student-search').fill('Jordan');
+  await expect(page.locator('#student-rows tr[data-student]')).toHaveCount(1);
+  await page.locator('#student-search').fill('');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await expect(page.locator('[data-action=invite]').first()).toBeVisible();
+  await page.screenshot({ path: 'output/design/teacher-mobile.png', fullPage: true });
+  await page.locator('[data-action=invite]').first().click();
+  await expect(page.locator('.join-code')).toHaveText('WORDS12345');
+  await expect(page.locator('[data-action=copy-invite]')).toBeVisible();
+  await noOverflow(page);
+});

@@ -18,3 +18,7 @@ _site/
 output/
 data/backups/
 data/academic_import_report.json
+
+# Browser check artifacts
+test-results/
+playwright-report/
