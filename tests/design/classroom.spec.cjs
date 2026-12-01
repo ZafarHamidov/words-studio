@@ -40,10 +40,12 @@ async function open(page, role = null, path = '', failReview = false, counts = n
       window.fixtureAssignmentSaves = [];
       window.fixturePasswordUpdates = [];
       window.fixturePasswordChecks = [];
+      window.fixtureJoins = [];
       let failedReview = false;
       window.supabase = {createClient:() => ({
         auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};},signInWithPassword:async args=>{window.fixturePasswordChecks.push(args);return {error:args.password==='wrong-current'?{message:'Invalid login credentials'}:null};},updateUser:async args=>{window.fixturePasswordUpdates.push(args);return {error:null};}},
         rpc:async(name,args)=>{
+          if(name==='ws_join_class'){window.fixtureJoins.push(args);return {data:{id:state.class.id},error:null};}
           if(name==='ws_save_assignment'){
             window.fixtureAssignmentSaves.push(args);
             let a=state.assignments.find(a=>a.id===args.p_assignment_id);
@@ -223,6 +225,25 @@ test('a summary refresh failure does not hide a successful assignment save',asyn
 test('account initials preserve Unicode characters and trim names',async({page})=>{
   await open(page,'student','',false,null,{profile:{id:'student',role:'student',name:'  🎓 Zafar  '}});
   await expect(page.locator('#account-button .avatar')).toHaveText('🎓Z');
+});
+
+test('student invitations opened by a teacher are explained and cleared before another sign-in',async({page})=>{
+  await page.addInitScript(()=>sessionStorage.setItem('ws-pending-join','OLDER-CODE'));
+  await open(page,'teacher','?join=NEW-CODE');
+  await expect(page.locator('#cloud-banner')).toContainText('This invitation is for a student account.');
+  expect(new URL(page.url()).searchParams.has('join')).toBe(false);
+  expect(await page.evaluate(()=>sessionStorage.getItem('ws-pending-join'))).toBeNull();
+  expect(await page.evaluate(()=>window.fixtureJoins)).toEqual([]);
+  await expect(page.locator('#breadcrumb-class')).toHaveText('English B2');
+});
+
+test('students still consume the invitation code once and clear the pending invitation',async({page})=>{
+  await page.addInitScript(()=>sessionStorage.setItem('ws-pending-join','OLDER-CODE'));
+  await open(page,'student','?join=CLASS-CODE');
+  await expect(page.locator('#cloud-banner')).not.toBeVisible();
+  expect(new URL(page.url()).searchParams.has('join')).toBe(false);
+  expect(await page.evaluate(()=>sessionStorage.getItem('ws-pending-join'))).toBeNull();
+  expect(await page.evaluate(()=>window.fixtureJoins)).toEqual([{p_code:'CLASS-CODE'}]);
 });
 
 test('email recovery gives honest help while delivery is not configured', async ({ page }) => {

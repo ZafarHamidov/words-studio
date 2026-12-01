@@ -17,6 +17,8 @@ or the [GitHub Pages classroom](https://zafarhamidov.github.io/words-studio/clas
 Signup selects **Student** by default. Students enter their teacher's class code
 or follow a joining link to start. Teachers choose **Teacher**, create a class,
 and share its code or joining link. Both use the same 570-word deck.
+If a teacher opens a student invitation, Words explains which account is needed
+and clears the unused invitation so it cannot carry over to another sign-in.
 
 Teachers can create, edit, archive, and restore assignments; open any student's
 row to see their practiced words; change the class goal; replace joining codes;

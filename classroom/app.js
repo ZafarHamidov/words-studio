@@ -160,8 +160,11 @@
       let join=new URLSearchParams(location.search).get('join');try{join=join||sessionStorage.getItem('ws-pending-join');}catch{}
 
       let joinError='';
-      if(join&&result.profile.role==='student'){
-        try{const joined=await rpc('ws_join_class',{p_code:join});result=await rpc('ws_dashboard',{p_class_id:joined.id});}
+      if(join){
+        try{
+          if(result.profile.role==='student'){const joined=await rpc('ws_join_class',{p_code:join});result=await rpc('ws_dashboard',{p_class_id:joined.id});}
+          else joinError='This invitation is for a student account. You are signed in as a teacher; your classes have not changed.';
+        }
         catch(error){joinError='We could not join that class. '+errorText(error);}
         finally{try{sessionStorage.removeItem('ws-pending-join');}catch{}const url=new URL(location.href);url.searchParams.delete('join');history.replaceState(null,'',url);}
       }
