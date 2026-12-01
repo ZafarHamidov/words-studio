@@ -15,6 +15,37 @@ async function role(page, value) {
 }
 async function noOverflow(page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
 
+test('empty assignment reports guide setup without empty filters or downloads',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#class-add').click();
+  await page.locator('#class-form input[name=name]').fill('Fresh class');
+  await page.locator('button[form=class-form]').click();
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.locator('[data-action=new-assignment]').click();
+  await page.locator('#assignment-form input[name=title]').fill('First week');
+  await page.locator('button[form=assignment-form]').click();
+  await page.getByRole('button',{name:'Student progress',exact:true}).click();
+  await expect(page.locator('.report-empty h3')).toHaveText('No students have joined yet.');
+  await expect(page.locator('#assignment-student-search')).toHaveCount(0);
+  await expect(page.locator('.assignment-report-metrics')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Download full report',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Invite students',exact:true}).click();
+  await expect(page.locator('.join-code')).toBeVisible();
+  await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await page.locator('#navigation [data-go=overview]').click();
+  await page.getByRole('button',{name:'Class settings',exact:true}).click();
+  await page.locator('[data-action=archive-class]').click();
+  await page.locator('button[form=archive-class-form]').click();
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.getByRole('button',{name:'Student progress',exact:true}).click();
+  await expect(page.locator('.report-empty')).toContainText('No students in this archived class.');
+  await page.locator('.report-empty').getByRole('button',{name:'Restore class',exact:true}).click();
+  await page.locator('button[form=archive-class-form]').click();
+  await expect(page.locator('.archive-notice')).toHaveCount(0);
+  await page.getByRole('button',{name:'Student progress',exact:true}).click();
+  await expect(page.locator('.report-empty')).toContainText('No students have joined yet.');
+});
+
 test('teacher assignment reports show scoped progress, filters, full downloads and return navigation',async({page})=>{
   const remote=await open(page,'teacher');
   await page.locator('#navigation [data-go=assignments]').click();
