@@ -6,6 +6,7 @@
   const names = ['Alex Morgan','Sam Walker','Jordan Lee','Casey Patel','Riley Chen','Avery Thomas','Jamie Wilson','Charlie Singh','Taylor Kim','Morgan Reed'];
   const now = () => new Date().toISOString();
   const day = value => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date(value));
+  const schoolDay = (offset=0) => {const date=new Date(day(Date.now())+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+offset);return date.toISOString().slice(0,10);};
   function seed() {
     const state = {version:1,role:'student',profiles:{[TEACHER]:{id:TEACHER,name:'Sam Taylor',role:'teacher'}},classes:[{id:CLASS,name:'English B2',teacher_id:TEACHER,weekly_goal:35,join_code:'DEMO570',created_at:now()}],members:[],assignments:[],progress:[],reviews:[]};
     names.forEach((name,n) => {
@@ -13,7 +14,7 @@
       state.profiles[id]={id,name,role:'student'};
       state.members.push({class_id:CLASS,student_id:id});
       const offset=n===7?8:0;
-      function review(index,answer,age,key){const date=new Date(Date.now()-age*86400000).toISOString();state.reviews.push({id:'seed-'+n+'-'+key,class_id:CLASS,student_id:id,word_index:index,answer,reviewed_at:date});return date;}
+      function review(index,answer,age,key){const date=age?schoolDay(-age)+'T12:00:00.000Z':now();state.reviews.push({id:'seed-'+n+'-'+key,class_id:CLASS,student_id:id,word_index:index,answer,reviewed_at:date});return date;}
       for(let index=1;index<=learned+learning;index++){
         const mastered=index<=learned,extra=n===1&&mastered?2:0;
         if(extra){review(index,'again',25,'wrong-a-'+index);review(index,'again',24,'wrong-b-'+index);}
@@ -47,10 +48,10 @@
   function accessible(c){return c.teacher_id===viewer()||member(c.id);}
   function summary(classId,id){
     const list=words(classId,id),reviews=state.reviews.filter(r=>r.class_id===classId&&r.student_id===id),date=new Date(),today=day(date);
-    const monday=new Date(date);monday.setDate(date.getDate()-((date.getDay()+6)%7));const weekStart=day(monday);
+    const monday=new Date(today+'T12:00:00Z');monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));const weekStart=monday.toISOString().slice(0,10);
     const dates=[...new Set(reviews.map(r=>day(r.reviewed_at)))].sort().reverse();
     let streak=0,offset=dates[0]===today?0:1;
-    for(const d of dates){const target=new Date();target.setDate(target.getDate()-offset-streak);if(day(target)!==d)break;streak++;}
+    for(const d of dates){const target=schoolDay(-offset-streak);if(target!==d)break;streak++;}
     const attempts=list.reduce((s,w)=>s+w.total_reviews,0),correct=list.reduce((s,w)=>s+w.correct_reviews,0),last=reviews.map(r=>r.reviewed_at).sort().at(-1)||null;
     return {id,name:state.profiles[id].name,learned:list.filter(w=>w.status==='learned').length,learning:list.filter(w=>w.status==='learning').length,attempts,accuracy:attempts?Math.round(correct/attempts*100):0,weekly:new Set(reviews.filter(r=>day(r.reviewed_at)>=weekStart).map(r=>r.word_index)).size,streak,last_at:last,daysAgo:last?Math.round((Date.parse(today)-Date.parse(day(last)))/86400000):3650};
   }

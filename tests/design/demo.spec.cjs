@@ -170,6 +170,33 @@ test('demo recovery URLs never ask for a real password',async({page})=>{
   await expect(page.locator('input[type=password]')).toHaveCount(0);
 });
 
+test('school dates remain consecutive across daylight-saving changes',async({page})=>{
+  await page.clock.setFixedTime(new Date('2027-03-28T22:30:00Z')); // Monday just after midnight at school.
+  await open(page);
+  const days=await page.locator('.habit-day').evaluateAll(nodes=>nodes.map(node=>node.dataset.studyDay));
+  expect(days).toHaveLength(28);
+  expect(new Set(days).size).toBe(28);
+  expect(days[0]).toBe('2027-03-02');
+  expect(days.slice(-2)).toEqual(['2027-03-28','2027-03-29']);
+});
+
+test('exported reports preserve names and neutralize spreadsheet formulas',async({page})=>{
+  await open(page);
+  await page.locator('#account-button').click();
+  await page.locator('#profile-form input[name=name]').fill('=1+1');
+  await page.locator('#profile-form [type=submit]').click();
+  await expect(page.locator('#dialog')).not.toBeVisible();
+  await role(page,'teacher');
+  await page.locator('#navigation [data-go=reports]').click();
+  const pending=page.waitForEvent('download');
+  await page.locator('[data-action=export]').click();
+  const file=await pending,body=require('node:fs').readFileSync(await file.path(),'utf8');
+  expect(body.charCodeAt(0)).toBe(0xfeff);
+  expect(body).toContain("\"'=1+1\"");
+  expect(body).toContain('Last practice date');
+  expect(body).toContain('Not started');
+});
+
 test('meaning quiz gives feedback, saves exactly once and persists in teacher records',async({page})=>{
   const deck=JSON.parse(require('node:fs').readFileSync('data/academic_words.json','utf8'));
   await open(page);

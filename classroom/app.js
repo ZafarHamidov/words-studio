@@ -20,7 +20,8 @@
 
   const localDay = date => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 
-  const nextWeek = () => {const date=new Date();date.setDate(date.getDate()+7);return localDay(date);};
+  const schoolDay = (offset=0) => {const date=new Date(localDay(new Date())+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+offset);return date.toISOString().slice(0,10);};
+  const nextWeek = () => schoolDay(7);
 
   let client,session=null,data=null,deck=[],view='overview',filter='all',search='',page=1,wordSearch='',wordLimit=18,practice=null,generation=0,authMode='login',pendingEmail='',recoveryReady=false;
 
@@ -174,7 +175,7 @@
 
   function chart(){
 
-    const series=Array.from({length:7},(_,i)=>{const date=new Date();date.setUTCDate(date.getUTCDate()-6+i);const day=localDay(date);return {date:day,value:Number(data.activity.find(d=>d.date===day)?.reviews||0)};});
+    const series=Array.from({length:7},(_,i)=>{const day=schoolDay(i-6);return {date:day,value:Number(data.activity.find(d=>d.date===day)?.reviews||0)};});
 
     const max=Math.max(5,...series.map(s=>s.value)),total=series.reduce((sum,s)=>sum+s.value,0);
 
@@ -224,7 +225,7 @@
 
   function render(){
 
-    if(!data)return;$('logout-button').textContent=isDemo()?'Open real app':'Sign out';$('brand-symbol').innerHTML=icon('book');$('deck-symbol').innerHTML=icon('book');$('mobile-menu').innerHTML=icon('menu');
+    if(!data)return;$('logout-button').textContent=isDemo()?'Open real app':'Sign out';$('brand-symbol').innerHTML=icon('book');$('mobile-menu').innerHTML=icon('menu');
 
     $('class-select').innerHTML=data.classes.map(c=>`<option value="${c.id}" ${c.id===data.class?.id?'selected':''}>${esc(c.name)}${c.archived?' · Archived':''}</option>`).join('')||'<option>No class yet</option>';
 
@@ -253,7 +254,7 @@
 
   }
 
-  function navigate(next){view=next;page=1;$('sidebar').classList.remove('open');$('modal-backdrop').hidden=true;$('mobile-menu').setAttribute('aria-expanded','false');render();window.scrollTo({top:0,behavior:'instant'});}
+  function navigate(next){view=next;page=1;$('sidebar').classList.remove('open');$('modal-backdrop').hidden=true;$('mobile-menu').setAttribute('aria-expanded','false');$('mobile-menu').setAttribute('aria-label','Open navigation');render();window.scrollTo({top:0,behavior:'instant'});}
 
   function invite(){if(data.class.archived){toast('Restore this class before inviting students.');return;}dialog('Bring your class together',`<div class="dialog-body"><p>Share this code with your students. They create a student account, then join your class.</p><div class="join-code">${esc(data.class.join_code)}</div><p class="info-note">Students see their own progress. You see the results for this class.</p></div>`,'<button class="text-link" data-action="rotate-code">Replace code</button><button class="button" data-action="copy-code">Copy code</button><button class="button primary" data-action="copy-invite">Copy joining link</button>');}
   function rotateCode(){dialog('Replace the joining code?',`<form class="dialog-body" id="rotate-code-form"><p>Students already in your class will keep their access and progress. Previous joining codes and links will stop working.</p><p class="form-error" role="alert" data-error hidden></p></form>`,'<button class="button" data-action="invite">Keep current code</button><button class="button primary" type="submit" form="rotate-code-form">Create new code</button>');}
@@ -359,8 +360,35 @@
     $('dialog').querySelector(practice.revealed?'[data-review=remembered]':'[data-action=reveal]')?.focus({preventScroll:true});
   }
 
-  async function recordReview(answer){if(!practice?.revealed||practice.saving||practice.blocked)return;if(practice.pending&&practice.pending.answer!==answer){toast('Retry saving the answer you already chose.');return;}const current=practice,owner=session?.user.id;current.saving=true;const controls=$('dialog').querySelectorAll('[data-review],[data-action=quiz-next]');controls.forEach(b=>b.disabled=true);try{const index=current.queue[current.position];if(!current.pending)current.pending={id:crypto.randomUUID(),answer};const event=current.pending;await rpc('ws_review',{p_class_id:data.class.id,p_word_index:index,p_answer:event.answer,p_event_id:event.id});await reloadWorkspace();if(session?.user.id!==owner||practice!==current)return;current.answers.push({index:current.queue[current.position],answer:event.answer});current.position++;current.revealed=false;current.pending=null;current.choice=null;current.options=null;renderPractice();}catch(error){const el=$('practice-error');current.blocked=/archived|Join this class|Sign in to continue/i.test(errorText(error));if(el){el.textContent=errorText(error)+(current.blocked?' Close this session to return to your class.':' Your answer will be retried without counting it twice.');el.hidden=false;}controls.forEach(b=>{b.disabled=current.blocked||(current.mode==='quiz'?false:b.dataset.review!==current.pending?.answer);if(!b.disabled)b.textContent='Retry saving answer';});}finally{current.saving=false;}}
-
+  async function recordReview(answer){
+    if(!practice?.revealed||practice.saving||practice.blocked)return;
+    if(practice.pending&&practice.pending.answer!==answer){toast('Retry saving the answer you already chose.');return;}
+    const current=practice,owner=session?.user.id;
+    current.saving=true;
+    const controls=$('dialog').querySelectorAll('[data-review],[data-action=quiz-next]');
+    controls.forEach(button=>button.disabled=true);
+    $('cloud-status').dataset.state='loading';$('cloud-status').textContent='Saving your answer…';
+    try{
+      const index=current.queue[current.position];
+      if(!current.pending)current.pending={id:crypto.randomUUID(),answer};
+      const event=current.pending;
+      await rpc('ws_review',{p_class_id:data.class.id,p_word_index:index,p_answer:event.answer,p_event_id:event.id});
+      await reloadWorkspace();
+      if(session?.user.id!==owner||practice!==current)return;
+      current.answers.push({index,answer:event.answer});
+      current.position++;current.revealed=false;current.pending=null;current.choice=null;current.options=null;
+      renderPractice();
+    }catch(error){
+      current.blocked=/archived|Join this class|Sign in to continue/i.test(errorText(error));
+      $('cloud-status').dataset.state='error';$('cloud-status').textContent='Save interrupted';
+      const message=$('practice-error');
+      if(message){message.textContent=errorText(error)+(current.blocked?' Close this session to return to your class.':' Your answer will be retried without counting it twice.');message.hidden=false;}
+      controls.forEach(button=>{
+        button.disabled=current.blocked||(current.mode==='quiz'?false:button.dataset.review!==current.pending?.answer);
+        if(!button.disabled)button.textContent='Retry saving answer';
+      });
+    }finally{current.saving=false;}
+  }
 
   function archiveClassDialog(){
     const archived=data.class.archived;
@@ -399,9 +427,9 @@
     $('student-word-list').innerHTML=words.map(w=>`<button class="student-word" data-word="${w.word_index}"><strong>${esc(deck[w.word_index-1]?.word)}</strong><span class="badge ${w.status==='learned'?'green':''}">${w.status==='learned'?'Learned':'In practice'}</span><small>${w.correct} / ${w.attempts} remembered</small></button>`).join('')||'<p class="info-note">No practiced words match this search and filter.</p>';
   }
   function practiceCalendar(){
-    const days=Array.from({length:28},(_,i)=>{const date=new Date();date.setUTCDate(date.getUTCDate()-27+i);const key=localDay(date);return {date:key,reviews:Number(data.activity.find(d=>d.date===key)?.reviews||0)};});
+    const days=Array.from({length:28},(_,i)=>{const key=schoolDay(i-27);return {date:key,reviews:Number(data.activity.find(d=>d.date===key)?.reviews||0)};});
     const active=days.filter(d=>d.reviews>0).length,max=Math.max(1,...days.map(d=>d.reviews));
-    return `<section class="panel habit-panel"><div class="panel-head"><div><h2>${teacher()?'A month of practice':'The habit you’re building'}</h2><p class="panel-subtitle">${active} active ${active===1?'day':'days'} in the last four weeks</p></div><span class="badge">Last 28 days</span></div><div class="habit-content"><ul class="habit-calendar" aria-label="Practice history for the last 28 days">${days.map(d=>{const label=new Date(d.date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}),level=d.reviews===0?0:d.reviews/max>.66?3:d.reviews/max>.33?2:1;return `<li class="habit-day level-${level}" title="${label}: ${d.reviews} reviews"><span aria-hidden="true">${Number(d.date.slice(-2))}</span><span class="sr-only">${label}: ${d.reviews} reviews</span></li>`;}).join('')}</ul><div class="habit-legend"><span>${fmt(days[0].date)} – ${fmt(days.at(-1).date)}</span><span>Less <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i> More</span></div><p>Every practice day counts. Small, regular sessions make room for lasting learning.</p></div></section>`;
+    return `<section class="panel habit-panel"><div class="panel-head"><div><h2>${teacher()?'A month of practice':'The habit you’re building'}</h2><p class="panel-subtitle">${active} active ${active===1?'day':'days'} in the last four weeks</p></div><span class="badge">Last 28 days</span></div><div class="habit-content"><ul class="habit-calendar" aria-label="Practice history for the last 28 days">${days.map(d=>{const label=new Date(d.date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}),level=d.reviews===0?0:d.reviews/max>.66?3:d.reviews/max>.33?2:1;return `<li class="habit-day level-${level}" data-study-day="${d.date}" title="${label}: ${d.reviews} reviews"><span aria-hidden="true">${Number(d.date.slice(-2))}</span><span class="sr-only">${label}: ${d.reviews} reviews</span></li>`;}).join('')}</ul><div class="habit-legend"><span>${fmt(days[0].date)} – ${fmt(days.at(-1).date)}</span><span>Less <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i> More</span></div><p>Every practice day counts. Small, regular sessions make room for lasting learning.</p></div></section>`;
   }
 
   function account(){dialog('Your account',`<div class="dialog-body"><p class="info-note">${esc(session.user.email)} &middot; ${teacher()?'Teacher':'Student'}</p><form id="profile-form"><label class="dialog-field">Your name<input name="name" autocomplete="name" maxlength="80" value="${esc(data.profile.name)}" required></label><p class="form-error" role="alert" data-error hidden></p><button class="button" type="submit">Save name</button></form>${isDemo()?'<p class="demo-account-note">This is a fictional demo account. No real email address or password is needed.</p>':'<details class="account-password"><summary>Change password</summary><form id="password-form"><label class="dialog-field">Current password<input name="current" type="password" autocomplete="current-password" required></label><label class="dialog-field">New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label><p class="form-error" role="alert" data-error hidden></p><button class="button" type="submit">Change password</button></form></details>'}</div>`,`${teacher()&&data.class?'<button class="button" data-action="settings">Class settings</button>':''}<button class="button" data-action="help">How Words works</button><button class="button primary" data-action="close">Done</button>`);}
@@ -412,7 +440,19 @@
     const students=data.students,goal=data.class.weekly_goal,met=students.filter(s=>s.weekly>=goal).length,notStarted=students.filter(s=>!s.attempts).length,needs=students.filter(attention).length;
     return `${heading('See the habits behind the progress.','A practical view of how your class is learning.','<button class="button primary" data-action="export">Download class report</button>')}${metrics()}<div class="insight-grid"><section class="panel insight"><span class="eyebrow">WEEKLY GOAL</span><strong>${met}<small> / ${students.length}</small></strong><p>students reached ${goal} different words this week</p></section><section class="panel insight"><span class="eyebrow">A LITTLE SUPPORT</span><strong>${needs}</strong><p>students who may need another look or a nudge</p></section><section class="panel insight"><span class="eyebrow">GETTING STARTED</span><strong>${notStarted}</strong><p>students who have not practiced yet</p></section></div>${chart()}${practiceCalendar()}<section class="panel report-panel"><div class="panel-head"><h2>Progress toward this week’s goal</h2><span class="badge">${goal} words</span></div><div class="report-students">${students.map(s=>`<button data-student="${s.id}"><span class="report-person">${avatar(s)}<strong>${esc(s.name)}</strong></span><span class="report-goal"><span class="progress-track"><span style="width:${Math.min(100,s.weekly/goal*100)}%"></span></span><small>${s.weekly} / ${goal}</small></span><span class="badge ${s.weekly>=goal?'green':''}">${s.weekly>=goal?'Goal reached':s.attempts?'In progress':'Not started'}</span></button>`).join('')||'<p class="empty-small">Your students’ goals will appear after they join.</p>'}</div><p class="report-note">Practice is self-reported. Use these patterns to guide support, alongside your classroom observations.</p></section>${trouble()}`;
   }
-  function exportReport(){const rows=[['Student','Class','Report date','Learned / 570','In practice','Weekly words','Weekly goal','Practice accuracy (self-reported)','Last practice'],...data.students.map(s=>[s.name,data.class.name,localDay(new Date()),s.learned,s.learning,s.weekly,data.class.weekly_goal,s.attempts?s.accuracy+'%':'Not started',last(s)])];const text=rows.map(row=>row.map(value=>{let cell=String(value);if(/^[=+\-@\t\r]/.test(cell))cell="'"+cell;return '"'+cell.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='words-'+data.class.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+localDay(new Date())+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function exportReport(){
+    const rows=[['Student','Class','Report date','Learned / 570','In practice','Weekly words','Weekly goal','Practice accuracy (self-reported)','Last practice date'],
+      ...data.students.map(student=>[student.name,data.class.name,schoolDay(),student.learned,student.learning,student.weekly,data.class.weekly_goal,
+        student.attempts?student.accuracy+'%':'Not started',student.last_at?localDay(new Date(student.last_at)):'Not started'])];
+    const csv=rows.map(row=>row.map(value=>{
+      let cell=String(value);
+      if(/^[\t\r\n]|^\s*[=+\-@]/.test(cell))cell="'"+cell;
+      return '"'+cell.replace(/"/g,'""')+'"';
+    }).join(',')).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'})),link=document.createElement('a');
+    link.href=url;link.download='words-'+data.class.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+schoolDay()+'.csv';
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
 
   document.addEventListener('click',async event=>{
 

@@ -92,6 +92,10 @@ def main():
     assert student_state['students'][0]['learned'] == 5
     assert student_state['students'][0]['attempts'] == 10
     assert student_state['students'][0]['weekly'] == 5
+    assert student_state['students'][0]['streak'] == 1
+    assert sum(day['reviews'] for day in student_state['activity']) == 10
+    assert sum(day['learned'] for day in student_state['activity']) == 5
+    assert sum(day['again'] for day in student_state['activity']) == 0
     assert student_state['assignments'][0]['complete'] == 1
     assert student_state['assignments'][0]['type'] == 'Completed'
     other_state = call('student2', 'ws_dashboard', forbidden)
@@ -99,6 +103,8 @@ def main():
     assert other_state['assignments'][0]['type'] == 'Active'
     teacher_state = call('teacher', 'ws_dashboard', forbidden)
     assert len(teacher_state['students']) == 2
+    assert sum(day['reviews'] for day in teacher_state['activity']) == 11
+    assert sum(day['again'] for day in teacher_state['activity']) == 1
     assert sum(s['learned'] for s in teacher_state['students']) == 5
     assert teacher_state['troubleWords'][0]['word_index'] == 1
     # Word-level teacher feedback is scoped to the class and the current learner.
@@ -163,9 +169,11 @@ def main():
     assert denied.status_code == 403
     anonymous = requests.get(BASE + '/rest/v1/ws_classes?select=*', headers={'apikey': KEY}, timeout=30)
     assert anonymous.status_code in (401, 403)
+    daily = requests.get(BASE + '/rest/v1/ws_daily_activity?select=*', headers=headers, timeout=30)
+    assert daily.status_code == 403  # Derived totals are available only through the scoped dashboard.
     with private.open('a', encoding='utf-8') as output:
         output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
-    print('PASS: signup/login, class joining and code rotation, assignment editing/archive/restore, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')
+    print('PASS: signup/login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')
 
 
 if __name__ == '__main__':
