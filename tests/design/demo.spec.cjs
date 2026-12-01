@@ -39,6 +39,15 @@ test('public demo is isolated, practice persists, and teacher reports reflect th
   await expect(row.locator('.nums')).toContainText('86');
   await row.click();
   await expect(page.locator('#student-word-list .student-word')).toHaveCount(90);
+  await expect(page.locator('.learner-assignments')).toContainText('6 / 35 learned');
+  await page.locator('#student-word-filter').selectOption('learning');
+  await expect(page.locator('#student-word-list .student-word')).toHaveCount(4);
+  await page.locator('#student-word-filter').selectOption('all');
+  await page.locator('#student-word-search').fill('abandon');
+  await expect(page.locator('#student-word-list .student-word')).toHaveCount(1);
+  await page.locator('#student-word-list .student-word').click();
+  await page.getByRole('button',{name:'Back to Alex',exact:true}).click();
+  await expect(page.locator('#student-word-list .student-word')).toHaveCount(90);
   await page.getByRole('button',{name:'Done',exact:true}).click();
   await page.locator('#navigation [data-go=reports]').click();
   await expect(page.locator('.insight-grid .insight')).toHaveCount(3);
@@ -62,6 +71,7 @@ test('demo teachers create and manage assignments without a backend',async({page
   await page.locator('#assignment-form input[name=title]').fill('A manageable goal');
   await page.locator('#assignment-form input[name=start]').fill('30');
   await page.locator('#assignment-form input[name=count]').fill('10');
+  await expect(page.locator('#assignment-preview .preview-word-list span')).toHaveCount(10);
   await page.locator('button[form=assignment-form]').click();
   const card=page.locator('.assignment-card').filter({hasText:'A manageable goal'});
   await card.getByRole('button',{name:'View words',exact:true}).click();
