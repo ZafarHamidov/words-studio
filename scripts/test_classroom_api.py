@@ -91,6 +91,7 @@ def main():
     assert student_state['students'][0]['id'] == actors['student']['id']
     assert student_state['students'][0]['learned'] == 5
     assert student_state['students'][0]['attempts'] == 10
+    assert student_state['students'][0]['correct'] == 10
     assert student_state['students'][0]['weekly'] == 5
     assert student_state['students'][0]['streak'] == 1
     assert sum(day['reviews'] for day in student_state['activity']) == 10
@@ -103,6 +104,7 @@ def main():
     assert other_state['assignments'][0]['type'] == 'Active'
     teacher_state = call('teacher', 'ws_dashboard', forbidden)
     assert len(teacher_state['students']) == 2
+    assert sum(student['correct'] for student in teacher_state['students']) == 10
     assert sum(day['reviews'] for day in teacher_state['activity']) == 11
     assert sum(day['again'] for day in teacher_state['activity']) == 1
     assert sum(s['learned'] for s in teacher_state['students']) == 5

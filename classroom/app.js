@@ -169,7 +169,8 @@
 
     const students=data.students,n=students.length,learned=students.reduce((sum,s)=>sum+s.learned,0),attempts=students.reduce((sum,s)=>sum+s.attempts,0);
 
-    const accuracy=attempts?Math.round(students.reduce((sum,s)=>sum+s.accuracy*s.attempts,0)/attempts):0;
+    const correct=students.reduce((sum,s)=>sum+(Number.isFinite(s.correct)?s.correct:s.accuracy*s.attempts/100),0);
+    const accuracy=attempts?Math.round(correct*100/attempts):0;
 
     const items=teacher()?[['Average deck progress',`${n?Math.round(learned/n/570*100):0}%`,'Of the shared 570-word deck'],['Words learned',learned.toLocaleString(),'Across your class'],['Active this week',`${students.filter(s=>s.weekly>0).length} / ${n}`,'Students who practiced'],['Recall accuracy',attempts?`${accuracy}%`:'—',attempts?'From saved practice reviews':'No practice reviews yet']]:[
 

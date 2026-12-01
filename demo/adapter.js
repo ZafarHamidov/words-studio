@@ -53,7 +53,7 @@
     let streak=0,offset=dates[0]===today?0:1;
     for(const d of dates){const target=schoolDay(-offset-streak);if(target!==d)break;streak++;}
     const attempts=list.reduce((s,w)=>s+w.total_reviews,0),correct=list.reduce((s,w)=>s+w.correct_reviews,0),last=reviews.map(r=>r.reviewed_at).sort().at(-1)||null;
-    return {id,name:state.profiles[id].name,learned:list.filter(w=>w.status==='learned').length,learning:list.filter(w=>w.status==='learning').length,attempts,accuracy:attempts?Math.round(correct/attempts*100):0,weekly:new Set(reviews.filter(r=>day(r.reviewed_at)>=weekStart).map(r=>r.word_index)).size,streak,last_at:last,daysAgo:last?Math.round((Date.parse(today)-Date.parse(day(last)))/86400000):3650};
+    return {id,name:state.profiles[id].name,learned:list.filter(w=>w.status==='learned').length,learning:list.filter(w=>w.status==='learning').length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):0,weekly:new Set(reviews.filter(r=>day(r.reviewed_at)>=weekStart).map(r=>r.word_index)).size,streak,last_at:last,daysAgo:last?Math.round((Date.parse(today)-Date.parse(day(last)))/86400000):3650};
   }
   function dashboard(classId){
     const classes=state.classes.filter(accessible).sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)),c=classId?state.classes.find(c=>c.id===classId):classes[0];

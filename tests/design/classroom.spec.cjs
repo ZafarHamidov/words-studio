@@ -27,8 +27,9 @@ function fixture(role) {
   };
 }
 
-async function open(page, role = null, path = '', failReview = false) {
+async function open(page, role = null, path = '', failReview = false, counts = null) {
   const state = fixture(role || 'student');
+  if(counts)state.students=state.students.slice(0,counts.length).map((student,i)=>({...student,...counts[i]}));
   await page.route('**/classroom/supabase.js', route => route.fulfill({ contentType: 'application/javascript', body: `
     (() => {
       let state = ${JSON.stringify(state)}, session = ${role ? `{user:{id:${JSON.stringify(role)},email:'fixture@example.com'}}` : 'null'}, callback;
@@ -54,6 +55,15 @@ async function open(page, role = null, path = '', failReview = false) {
 async function noOverflow(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
+
+test('class accuracy uses exact reviews before rounding the combined result',async({page})=>{
+  await open(page,'teacher','',false,[
+    {attempts:30,correct:7,accuracy:23},
+    {attempts:10,correct:2,accuracy:20},
+  ]);
+  // Nine correct reviews out of forty is 22.5%; rounded student percentages would give 22%.
+  await expect(page.locator('.metric-number').nth(3)).toHaveText('23%');
+});
 
 test('deck loading failures and expired recovery links show useful errors without crashing',async({page})=>{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
