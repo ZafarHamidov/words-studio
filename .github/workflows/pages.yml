@@ -14,6 +14,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
+    # The organization copy is deployed by TLF PaaS, not GitHub Pages.
+    if: github.repository == 'ZafarHamidov/words-studio'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

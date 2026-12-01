@@ -5,7 +5,8 @@ and all 570 academic words with dictionary example sentences.
 
 ## Live classroom with Supabase
 
-[Open the classroom](https://zafarhamidov.github.io/words-studio/classroom/).
+[Open the school-hosted classroom](https://words-studio.tlfedu.tech/)
+or the [GitHub Pages classroom](https://zafarhamidov.github.io/words-studio/classroom/).
 Create an account and choose **Teacher**, create a class, and share its class
 code or joining link. Students choose **Student**, join the class, and practice
 the same 570-word deck. Teachers can assign word ranges, see saved progress,
@@ -26,7 +27,7 @@ Teacher/student roles are fixed at signup.
 
 After connecting a verified SMTP sender in Supabase Auth, set
 `mailer_autoconfirm=false` and `classroom/config.js`'s `emailDeliveryReady=true`.
-The confirmation/recovery email templates are in
+The confirmation/recovery email templates are prepared in
 `supabase/auth-email-templates.json`. Include each deployed classroom URL and its
 exact `?auth=recovery` variant in Supabase's redirect allowlist. Publish the
 browser configuration after switching email delivery on. SMTP credentials belong

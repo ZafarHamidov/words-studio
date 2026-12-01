@@ -340,7 +340,7 @@
       client=window.supabase.createClient(config.url,config.publishableKey,{auth:{storageKey:'words-studio-classroom-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
       client.auth.onAuthStateChange((event,next)=>{
         if(event==='PASSWORD_RECOVERY'){recoveryEvent=true;recoveryReady=!!next;authMode='reset';if(initialized)setTimeout(()=>showAuth(),0);}
-        else if(event==='SIGNED_OUT')setTimeout(()=>showAuth(),0);
+        else if(event==='SIGNED_OUT')setTimeout(()=>{if(!$('workspace').hidden)showAuth();},0);
         else if(event==='SIGNED_IN'&&initialized&&!session&&next&&authMode!=='reset')setTimeout(()=>{if(!session&&authMode!=='reset')openWorkspace().catch(e=>{showAuth();const el=$('auth-form [data-error]');el.textContent=errorText(e);el.hidden=false;});},0);
       });
       const response=await fetch('./academic_words.json');if(!response.ok)throw Error('The word deck could not load. Refresh to try again.');deck=await response.json();if(deck.length!==570)throw Error('The word deck is incomplete.');
