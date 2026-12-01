@@ -8,10 +8,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build_demo(classroom_dir, output):
     output.mkdir(parents=True, exist_ok=True)
-    for name in ('app.js', 'style.css', 'cloud.css', 'design.css', 'academic_words.json', 'favicon.svg'):
+    for name in ('app.js', 'style.css', 'cloud.css', 'design.css', 'fonts.css', 'academic_words.json', 'favicon.svg'):
         source = classroom_dir / name
         if source.exists():
             shutil.copyfile(source, output / name)
+    if (classroom_dir / 'fonts').exists():
+        shutil.copytree(classroom_dir / 'fonts', output / 'fonts', dirs_exist_ok=True)
     html = (classroom_dir / 'index.html').read_text(encoding='utf-8')
     html = html.replace('Words · Your classroom', 'Words · Interactive design demo')
     html = html.replace('<script src="./config.js" defer></script><script src="./supabase.js" defer></script>', '<script src="./demo.js" defer></script>')
