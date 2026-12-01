@@ -471,6 +471,8 @@ dialog::backdrop { background:#102f287a; backdrop-filter:blur(4px); }
 :root { font-size:100%; }
 .page-heading p,.student-hero p,.dialog-body>p,.help-copy p,.word-card p { font-size:1rem; }
 .button,.filter-tab,.text-link,.search-field input,.progress-filter select { font-size:.875rem; }
+.heading-actions .button { font-size:.875rem; }
+.auth-note>.text-link { display:block; margin:0 auto 12px; }
 .metric-label,.panel-subtitle,.assignment-label p,.assignment-meta,.assignment-footer,
 .student-name small,.table-progress .nums span,.cloud-bar small,.table-footer,
 .hero-weekly small,.hero-weekly>div>span,.hero-weekly strong span,.session-settings,
