@@ -92,6 +92,7 @@
   const authRedirect = mode => new URL(mode==='recovery'?'./?auth=recovery':'./',location.href).href;
   function showAuth(message=''){
     mobileNavigation(false,false);generation++;data=null;session=null;practice=null;studyNeedsRefresh=false;wordFilter='all';wordSearch='';wordLimit=18;assignmentArchived=false;assignmentFilter='all';search='';filter='all';rosterSort='name';page=1;preferredSessionSize=null;preferredPracticeMode=null;$('dialog').close();$('main').innerHTML='';$('workspace').hidden=true;$('auth-screen').hidden=false;
+    $('main').inert=false;$('main').removeAttribute('aria-busy');$('class-select').disabled=false;
     const joining=new URLSearchParams(location.search).has('join'),signup=authMode==='signup',reset=authMode==='reset',forgot=authMode==='forgot',confirm=authMode==='confirm';
     const canEmail=window.WORDS_STUDIO_CONFIG?.emailDeliveryReady===true;
     const title=reset?'Choose a new password.':forgot?(canEmail?'A fresh start.':'Need a hand signing in?'):confirm?'Check your email.':signup?'A shared place to grow.':'Welcome back.';
@@ -161,7 +162,7 @@
 
       data=result;
 
-      if(result.class){try{localStorage.setItem('ws-active-class-'+current.user.id,result.class.id);}catch{}}
+      try{if(result.class)localStorage.setItem('ws-active-class-'+current.user.id,result.class.id);else localStorage.removeItem('ws-active-class-'+current.user.id);}catch{}
 
       $('auth-screen').hidden=true;$('workspace').hidden=false;banner(joinError);$('cloud-status').textContent=isDemo()?'Saved in this demo':'Saved in the cloud';$('cloud-status').dataset.state='saved';render();
 

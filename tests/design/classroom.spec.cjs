@@ -49,6 +49,7 @@ async function open(page, role = null, path = '', failReview = false, counts = n
           }
           if(name==='ws_dashboard'){
             window.fixtureDashboardCalls++;
+            if(args.p_class_id&&!state.classes.some(c=>c.id===args.p_class_id))return {data:null,error:{code:'42501',message:'Class not found'}};
             if(window.fixtureMissingProfile)return {data:null,error:{code:'22023',message:'Account profile missing'}};
             if(window.fixtureFailNextDashboard){window.fixtureFailNextDashboard=false;return {data:null,error:{message:'Network connection lost'}};}
             return {data:structuredClone(state),error:null};
@@ -328,6 +329,7 @@ test('an account removed on another device returns to a clear signed-out screen'
   await expect(page.locator('#workspace')).toBeHidden();
   await expect(page.locator('#auth-form .form-message')).toContainText('This account is no longer available');
   await expect(page.locator('#main')).toBeEmpty();
+  await expect(page.locator('#main')).toHaveJSProperty('inert',false);
 });
 
 test('word search accepts pasted text, word numbers, and assigned ranges',async({page})=>{
@@ -356,4 +358,15 @@ test('a large class keeps pagination compact and can clear an empty search',asyn
   await page.locator('#roster-sort').selectOption('due');
   await expect(page.locator('#student-rows tr').first()).toContainText('Learner 100');
   await expect(page.locator('#student-rows tr').first()).toContainText('99 due for review');
+});
+
+test('a removed class clears its old selection and returns to joining without repeated failed requests',async({page})=>{
+  await page.addInitScript(()=>{if(!localStorage.getItem('removed-class-test')){localStorage.setItem('ws-active-class-student','removed');localStorage.setItem('removed-class-test','1');}});
+  await open(page,'student','',false,null,{class:null,classes:[],students:[],assignments:[],wordProgress:[]});
+  await expect(page.locator('#onboarding-form')).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('ws-active-class-student'))).toBeNull();
+  expect(await page.evaluate(()=>window.fixtureDashboardCalls)).toBe(2);
+  await page.reload();
+  await expect(page.locator('#onboarding-form')).toBeVisible();
+  expect(await page.evaluate(()=>window.fixtureDashboardCalls)).toBe(1);
 });
