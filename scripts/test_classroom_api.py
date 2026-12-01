@@ -6,6 +6,7 @@ these exact accounts after the test session with the project admin helper.
 """
 from datetime import date, timedelta
 import json
+import os
 from pathlib import Path
 import secrets
 import sys
@@ -36,6 +37,10 @@ def main():
     tag = secrets.token_hex(5)
     private = ROOT / '.env.classroom-test'
     reuse = '--reuse' in sys.argv
+    confirmed_fixtures = '--confirmed-fixtures' in sys.argv
+    service_key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY') if confirmed_fixtures else None
+    assert not confirmed_fixtures or service_key, '--confirmed-fixtures requires SUPABASE_SERVICE_ROLE_KEY in the process environment.'
+    assert reuse or confirmed_fixtures or not CONFIG.get('emailDeliveryReady'), 'Email confirmation is enabled. Use --confirmed-fixtures to avoid sending test mail.'
     assert reuse or not private.exists(), 'A prior test session exists. Use --reuse or clean it up first.'
     metadata = ROOT / '.tmp/supabase_ops/test-actors.json'
     metadata.parent.mkdir(parents=True, exist_ok=True)
@@ -49,14 +54,28 @@ def main():
             continue
         email = f'ws-{role}-{tag}@example.com'
         password = secrets.token_urlsafe(24)
-        response = requests.post(BASE + '/auth/v1/signup', headers={'apikey': KEY}, json={
-            'email': email, 'password': password, 'data': {'display_name': name, 'role': 'teacher' if role.startswith('teacher') else 'student'}}, timeout=30)
+        profile = {'display_name': name, 'role': 'teacher' if role.startswith('teacher') else 'student'}
+        if confirmed_fixtures:
+            response = requests.post(BASE + '/auth/v1/admin/users', headers={'apikey': service_key, 'Authorization': 'Bearer ' + service_key}, json={
+                'email': email, 'password': password, 'email_confirm': True, 'user_metadata': profile}, timeout=30)
+            assert response.status_code in (200, 201), (role, response.status_code)
+            user = response.json()
+            # Record each exact fixture before login so interrupted runs can be cleaned up.
+            actors[role] = {'id': user['id'], 'email': email, 'password': password}
+            metadata.write_text(json.dumps({key: {'id': value['id'], 'email': value['email']} for key, value in actors.items()}), encoding='utf-8')
+            with private.open('a', encoding='utf-8') as output:
+                output.write(f'{role.upper()}_EMAIL={email}\n{role.upper()}_PASSWORD={password}\n{role.upper()}_ID={user["id"]}\n')
+            response = requests.post(BASE + '/auth/v1/token?grant_type=password', headers={'apikey': KEY}, json={'email': email, 'password': password}, timeout=30)
+        else:
+            response = requests.post(BASE + '/auth/v1/signup', headers={'apikey': KEY}, json={
+                'email': email, 'password': password, 'data': profile}, timeout=30)
         assert response.status_code == 200, (role, response.status_code, response.text[:300])
         result = response.json()
         assert result.get('access_token'), 'Signup did not create an immediate password session'
         actors[role] = {'id': result['user']['id'], 'email': email, 'password': password, 'access_token': result['access_token']}
-        with private.open('a', encoding='utf-8') as output:
-            output.write(f'{role.upper()}_EMAIL={email}\n{role.upper()}_PASSWORD={password}\n{role.upper()}_ID={result["user"]["id"]}\n')
+        if not confirmed_fixtures:
+            with private.open('a', encoding='utf-8') as output:
+                output.write(f'{role.upper()}_EMAIL={email}\n{role.upper()}_PASSWORD={password}\n{role.upper()}_ID={result["user"]["id"]}\n')
         metadata.write_text(json.dumps({key: {'id': value['id'], 'email': value['email']} for key, value in actors.items()}), encoding='utf-8')
     initial = call('teacher', 'ws_dashboard')
     assert initial['profile']['role'] == 'teacher'
@@ -175,7 +194,7 @@ def main():
     assert daily.status_code == 403  # Derived totals are available only through the scoped dashboard.
     with private.open('a', encoding='utf-8') as output:
         output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
-    print('PASS: signup/login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')
+    print('PASS: fixture login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')
 
 
 if __name__ == '__main__':

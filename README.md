@@ -53,20 +53,21 @@ Accounts and class records live in the separate `words-studio` Supabase project
 teachers see only classes they own. Learning progress uses two successful recalls
 to mark a word as learned. This is self-reported practice, not an exam score.
 
-Email/password signup currently works immediately while a separate email sender
-is being set up. The app now supports confirmation resend, email reset requests,
-and the recovery link screen with matching-password validation. Until a verified
-SMTP sender is connected, requests clearly explain that email delivery is not
-available. Signed-in users can change their password from their account panel.
-Teacher/student roles are fixed at signup.
+New accounts must confirm their email address before signing in. Confirmation
+and password-reset emails are sent by **Words <zvodimah@gmail.com>** through
+Gmail SMTP. The confirmation screen supports resending; **Forgot password?**
+sends a reset link that opens matching new-password fields. Existing confirmed
+accounts keep their access and classroom progress. Signed-in users can also
+change their password from their account panel. Teacher/student roles are fixed
+at signup.
 
-After connecting a verified SMTP sender in Supabase Auth, set
-`mailer_autoconfirm=false` and `classroom/config.js`'s `emailDeliveryReady=true`.
-The confirmation/recovery email templates are prepared in
-`supabase/auth-email-templates.json`. Include each deployed classroom URL and its
-exact `?auth=recovery` variant in Supabase's redirect allowlist. Publish the
-browser configuration after switching email delivery on. SMTP credentials belong
-only in Supabase's private settings.
+Supabase Auth has `mailer_autoconfirm=false`, and the public classroom config has
+`emailDeliveryReady=true`. The active confirmation/recovery templates are
+versioned in `supabase/auth-email-templates.json`. Each deployed classroom URL and
+its exact `?auth=recovery` variant are included in Supabase's redirect allowlist.
+The Gmail app password is stored only in Supabase's private SMTP settings; it
+must never be added to this repository. A new deployment domain must be added to
+the redirect allowlist before its email links can be used.
 
 The versioned database setup is in `supabase/migrations/`. Table permissions and
 row-level security protect read access; authorized database functions perform
@@ -183,9 +184,13 @@ The browser check covers persistence after reload, two simultaneous tabs,
 card/deck editing, review scheduling, backups, dictionary lookup, and mobile layout.
 
 The real classroom checks use synthetic accounts against the configured Supabase
-project: `python scripts/test_classroom_api.py`, then
+project: `python scripts/test_classroom_api.py --confirmed-fixtures`, then
 `node scripts/test_classroom.cjs /path/to/node_modules/playwright http://localhost:8000/_site/classroom/`.
 Credentials are written only to ignored `.env.classroom-test`; test account IDs
 are recorded in `.tmp/supabase_ops/test-actors.json`. Delete those exact synthetic
 accounts through Supabase Auth after verification to remove their test classes
-and progress. `--reuse` on the API check reuses an existing test session.
+and progress. The fixture mode requires `SUPABASE_SERVICE_ROLE_KEY` in the test
+process environment; it creates preconfirmed synthetic accounts without sending
+email to their example.com addresses. Never expose this key in browser code or
+commit it. Email delivery and confirmation links must be checked separately with
+an inbox you control. `--reuse` on the API check reuses an existing test session.
