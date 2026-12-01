@@ -55,6 +55,21 @@ async function noOverflow(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
+test('deck loading failures and expired recovery links show useful errors without crashing',async({page})=>{
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/classroom/academic_words.json',route=>route.fulfill({status:503,body:'Unavailable'}));
+  await open(page);
+  await expect(page.locator('#auth-form [data-error]')).toContainText('word deck could not load');
+  await expect(page.locator('#auth-form [type=submit]')).toBeDisabled();
+  await expect(page.locator('[data-action=reload]')).toBeVisible();
+  await page.unroute('**/classroom/academic_words.json');
+  await page.goto('/classroom/?auth=recovery#error_description=Email+link+has+expired');
+  await expect(page.locator('#auth-form [data-error]')).toContainText('expired or invalid');
+  await expect(page.locator('#auth-form')).toContainText('Email recovery is not available yet');
+  expect(new URL(page.url()).hash).toBe('');
+  expect(errors).toEqual([]);
+});
+
 test('sign-in and signup keep clear controls and Student default at every size', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();

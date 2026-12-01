@@ -53,6 +53,13 @@
 
   function banner(text){$('cloud-banner').textContent=text;$('cloud-banner').hidden=!text;}
 
+  function authError(text){
+    const form=$('auth-form');if(!form)return;
+    let error=form.querySelector('[data-error]');
+    if(!error){error=document.createElement('p');error.className='form-error';error.dataset.error='';error.setAttribute('role','alert');form.prepend(error);}
+    error.textContent=text;error.hidden=false;
+  }
+
   async function rpc(name,args={}){const {data:result,error}=await client.rpc(name,args);if(error)throw error;return result;}
 
   async function busy(form,task){if(form.dataset.busy==='true')return;form.dataset.busy='true';const button=form.querySelector('button[type="submit"]')||document.querySelector(`button[form="${form.id}"][type="submit"]`);const error=form.querySelector('[data-error]');if(error)error.hidden=true;if(button)button.disabled=true;try{await task();}catch(e){if(error){error.textContent=errorText(e);error.hidden=false;}else toast(errorText(e));}finally{form.dataset.busy='false';if(button)button.disabled=false;}}
@@ -323,7 +330,7 @@
     $('dialog').querySelector(practice.revealed?'[data-review=remembered]':'[data-action=reveal]')?.focus({preventScroll:true});
   }
 
-  async function recordReview(answer){if(!practice?.revealed||practice.saving)return;if(practice.pending&&practice.pending.answer!==answer){toast('Retry saving the answer you already chose.');return;}const current=practice,owner=session?.user.id;current.saving=true;const controls=$('dialog').querySelectorAll('[data-review],[data-action=quiz-next]');controls.forEach(b=>b.disabled=true);try{const index=current.queue[current.position];if(!current.pending)current.pending={id:crypto.randomUUID(),answer};const event=current.pending;await rpc('ws_review',{p_class_id:data.class.id,p_word_index:index,p_answer:event.answer,p_event_id:event.id});await reloadWorkspace();if(session?.user.id!==owner||practice!==current)return;current.answers.push({index:current.queue[current.position],answer:event.answer});current.position++;current.revealed=false;current.pending=null;current.choice=null;current.options=null;renderPractice();}catch(error){const el=$('practice-error');if(el){el.textContent=errorText(error)+' Your answer will be retried without counting it twice.';el.hidden=false;}controls.forEach(b=>{b.disabled=current.mode==='quiz'?false:b.dataset.review!==current.pending?.answer;if(!b.disabled)b.textContent='Retry saving answer';});}finally{current.saving=false;}}
+  async function recordReview(answer){if(!practice?.revealed||practice.saving||practice.blocked)return;if(practice.pending&&practice.pending.answer!==answer){toast('Retry saving the answer you already chose.');return;}const current=practice,owner=session?.user.id;current.saving=true;const controls=$('dialog').querySelectorAll('[data-review],[data-action=quiz-next]');controls.forEach(b=>b.disabled=true);try{const index=current.queue[current.position];if(!current.pending)current.pending={id:crypto.randomUUID(),answer};const event=current.pending;await rpc('ws_review',{p_class_id:data.class.id,p_word_index:index,p_answer:event.answer,p_event_id:event.id});await reloadWorkspace();if(session?.user.id!==owner||practice!==current)return;current.answers.push({index:current.queue[current.position],answer:event.answer});current.position++;current.revealed=false;current.pending=null;current.choice=null;current.options=null;renderPractice();}catch(error){const el=$('practice-error');current.blocked=/archived|Join this class|Sign in to continue/i.test(errorText(error));if(el){el.textContent=errorText(error)+(current.blocked?' Close this session to return to your class.':' Your answer will be retried without counting it twice.');el.hidden=false;}controls.forEach(b=>{b.disabled=current.blocked||(current.mode==='quiz'?false:b.dataset.review!==current.pending?.answer);if(!b.disabled)b.textContent='Retry saving answer';});}finally{current.saving=false;}}
 
 
   function archiveClassDialog(){
@@ -419,6 +426,7 @@
     switch(target.dataset.action){
 
       case 'close':closeDialog();break;
+      case 'reload':location.reload();break;
 
       case 'invite':invite();break;
       case 'rotate-code':rotateCode();break;
@@ -474,6 +482,9 @@
   $('dialog').addEventListener('close',()=>{window.speechSynthesis?.cancel();practice=null;delete $('dialog').dataset.studentId;});
   $('modal-backdrop').onclick=()=>{$('sidebar').classList.remove('open');$('modal-backdrop').hidden=true;$('mobile-menu').setAttribute('aria-expanded','false');$('mobile-menu').setAttribute('aria-label','Open navigation');$('mobile-menu').focus();};
 
+  window.addEventListener('offline',()=>{if(session&&data){banner('You’re offline. Reconnect before saving new answers. Your previously saved progress stays in the cloud.');$('cloud-status').textContent='Offline';$('cloud-status').dataset.state='error';}});
+  window.addEventListener('online',()=>{if(session&&data&&!practice?.saving)reloadWorkspace().catch(()=>{});});
+
   window.addEventListener('hashchange',()=>{if(data)navigate(location.hash.slice(1)||'overview');});
 
   setInterval(()=>{if(session&&data?.class&&!document.hidden&&!$('dialog').open&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))reloadWorkspace().catch(()=>{});},20000);
@@ -492,14 +503,14 @@
       client.auth.onAuthStateChange((event,next)=>{
         if(event==='PASSWORD_RECOVERY'){recoveryEvent=true;recoveryReady=!!next;authMode='reset';if(initialized)setTimeout(()=>showAuth(),0);}
         else if(event==='SIGNED_OUT')setTimeout(()=>{if(!$('workspace').hidden)showAuth();},0);
-        else if(event==='SIGNED_IN'&&initialized&&!session&&next&&authMode!=='reset')setTimeout(()=>{if(!session&&authMode!=='reset')openWorkspace().catch(e=>{showAuth();const el=$('auth-form [data-error]');el.textContent=errorText(e);el.hidden=false;});},0);
+        else if(event==='SIGNED_IN'&&initialized&&!session&&next&&authMode!=='reset')setTimeout(()=>{if(!session&&authMode!=='reset')openWorkspace().catch(e=>{showAuth();authError(errorText(e));});},0);
       });
       const response=await fetch('./academic_words.json');if(!response.ok)throw Error('The word deck could not load. Refresh to try again.');deck=await response.json();if(deck.length!==570)throw Error('The word deck is incomplete.');
       const current=(await client.auth.getSession()).data.session;initialized=true;
-      if(linkError){history.replaceState(null,'',new URL('./',location.href));authMode='forgot';showAuth();const el=$('auth-form [data-error]');el.textContent='This email link is expired or invalid. Request a new link below.';el.hidden=false;}
+      if(linkError){history.replaceState(null,'',new URL('./',location.href));authMode='forgot';showAuth();authError('This email link is expired or invalid. '+(config.emailDeliveryReady?'Request a new link below.':'Email recovery is not available yet. Ask your teacher for help signing in.'));}
       else if(recoveryRequested||recoveryEvent){recoveryReady=!!current;authMode=current?'reset':'forgot';showAuth(current?'':'Open a valid reset link from your email, or request a new one.');}
       else{view=location.hash.slice(1)||'overview';if(current)await openWorkspace();else showAuth();}
-    }catch(error){showAuth();const el=$('auth-form [data-error]');el.textContent=errorText(error);el.hidden=false;}
+    }catch(error){showAuth();authError(errorText(error));if(!client||deck.length!==570){$('auth-form').querySelector('[type=submit]')?.setAttribute('disabled','');const retry=document.createElement('button');retry.type='button';retry.className='button primary full-button';retry.dataset.action='reload';retry.textContent='Try opening Words again';$('auth-form').append(retry);}}
 
   })();
 
