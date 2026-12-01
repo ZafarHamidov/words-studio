@@ -385,12 +385,14 @@
       if(!current.pending)current.pending={id:crypto.randomUUID(),answer};
       const event=current.pending;
       await rpc('ws_review',{p_class_id:data.class.id,p_word_index:index,p_answer:event.answer,p_event_id:event.id});
+      if(session?.user.id!==owner)return;
       await reloadWorkspace();
       if(session?.user.id!==owner||practice!==current)return;
       current.answers.push({index,answer:event.answer});
       current.position++;current.revealed=false;current.pending=null;current.choice=null;current.options=null;
       renderPractice();
     }catch(error){
+      if(session?.user.id!==owner||practice!==current)return;
       current.blocked=/archived|Join this class|Sign in to continue/i.test(errorText(error));
       $('cloud-status').dataset.state='error';$('cloud-status').textContent='Save interrupted';
       const message=$('practice-error');
@@ -570,7 +572,10 @@
 
   document.addEventListener('keydown',event=>{if(practice?.mode==='quiz'&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(['1','2','3','4'].includes(event.key)||(event.key==='Enter'&&practice.choice!==null)){event.preventDefault();if(event.repeat)return;if(practice.choice===null&&practice.options&&/^[1-4]$/.test(event.key))chooseQuiz(practice.options[Number(event.key)-1]);else if(event.key==='Enter'&&practice.choice!==null)recordReview(practice.choice===practice.queue[practice.position]?'remembered':'again');return;}}if(practice?.mode!=='quiz'&&practice&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(event.repeat){if([' ','1','2'].includes(event.key))event.preventDefault();return;}if(event.key===' '&&!practice.revealed&&!event.target.closest('[data-speak-word]')){event.preventDefault();practice.revealed=true;renderPractice();return;}if(practice.revealed&&['1','2'].includes(event.key)){event.preventDefault();recordReview(event.key==='1'?'again':'remembered');return;}}const row=event.target.closest('tr[data-student]');if(row&&['Enter',' '].includes(event.key)){event.preventDefault();showStudent(row.dataset.student);}if(event.key==='Escape'&&$('sidebar').classList.contains('open'))mobileNavigation(false);});
 
-  $('dialog').addEventListener('close',()=>{window.speechSynthesis?.cancel();practice=null;delete $('dialog').dataset.studentId;});
+  $('dialog').addEventListener('close',()=>{
+    window.speechSynthesis?.cancel();practice=null;studentWordDetails=null;delete $('dialog').dataset.studentId;
+    queueMicrotask(()=>{if(!$('workspace').hidden&&(document.activeElement===document.body||(narrowNavigation.matches&&!$('sidebar').classList.contains('open')&&document.activeElement.closest('#sidebar'))))$('main').focus({preventScroll:true});});
+  });
   $('modal-backdrop').onclick=()=>mobileNavigation(false);
   const narrowNavigation=matchMedia('(max-width:720px)');
   narrowNavigation.addEventListener('change',event=>{if(!event.matches)mobileNavigation(false,false);});

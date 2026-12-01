@@ -20,16 +20,31 @@ and share its code or joining link. Both use the same 570-word deck.
 Teachers can create, edit, archive, and restore assignments; open any student's
 row to see their practiced words; change the class goal; replace joining codes;
 and export a class report. Archiving assignments preserves practice records.
+The roster supports name, progress, weekly-practice, and last-practice sorting,
+plus a Not started filter. Individual student details include assignment progress
+and searchable practiced words. Assignment forms preview their selected words.
+**Class settings → Archive class** pauses new joins and reviews while retaining
+read access to the history. The teacher can restore the class and its existing code.
 Students can filter the deck by Not started, In practice, Learned, or Due for
 review. Study sessions can contain 5, 10, or 20 words, with individual-word practice,
 pronunciation, a remembered/revisit recap, and a repeat-missed-words action. Space
 reveals a meaning; 1 selects Review again and 2 selects Remembered. Each answer
 is saved individually, including safe retries after connection failures.
+The meaning quiz offers four definitions, immediate feedback, and an explicit
+save-and-continue step. Its correct and missed choices use the same practice
+progress system; it is not an exam. The four-week practice calendar and weekly
+charts use Europe/Berlin school dates, including daylight-saving transitions.
+Dictionary sentences are shown with their own source definition and part of
+speech, keeping alternate meanings distinct from the original word-list hint.
 Both roles can update their display name, change a password, and open
 **How Words works** from their account panel. The dashboard refreshes every
 20 seconds; **Refresh** loads the latest results immediately.
+Password fields include Show/Hide controls; account password changes require
+matching confirmation and verification of the current password.
 
 Reports include per-student weekly goals and a dated CSV with class context.
+CSV files include fixed last-practice dates, a UTF-8 marker for names in Excel,
+and protection against names being interpreted as spreadsheet formulas.
 The footer links to help, a plain-language explanation of account data, and the
 demo. Browser pronunciation depends on the device's available speech voices.
 
@@ -57,6 +72,10 @@ The versioned database setup is in `supabase/migrations/`. Table permissions and
 row-level security protect read access; authorized database functions perform
 class, assignment, and review changes. `classroom/config.js` contains only the
 public browser key. Never put a secret/service-role key into this file or Pages.
+Daily activity is maintained in the same transaction as each new review, behind
+the scoped dashboard function. Duplicate review IDs do not increment its totals.
+Activity charts and streaks read daily summaries; difficult-word reports use
+bounded word-progress counters. Raw review history remains intact.
 For another Supabase project, apply the migrations, update this public config,
 and configure the Auth site/redirect URL to the new `/classroom/` address.
 See [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
@@ -88,6 +107,11 @@ progress are stored in Supabase, so it needs no local database volume or shared
 admin password. Only public frontend files are copied into the runtime image.
 The `Verify hosted container` workflow checks the exact Linux image and verifies
 that private paths are unavailable.
+The classroom build keeps all 570 card positions and paired dictionary examples,
+while omitting unused dictionary fields from the classroom bundle. Text assets
+are compressed during the build and served with normal type, HEAD, conditional
+request, and content-negotiation behavior. Fonts and their licenses are bundled
+locally. The original source word data and browser-local edition remain available.
 
 Open [school deployments](https://deploy.tlfedu.tech/my/projects) for build logs
 and the assigned HTTPS address. Add any new address to Supabase's Auth redirect
@@ -137,11 +161,17 @@ from Git and from the published site.
 ## Browser verification
 
 The classroom design is defined in `classroom/design.css`, with warm paper
-surfaces and forest-green navigation. Run `npm ci`, `npx playwright install chromium`,
+surfaces and forest-green navigation. Run `npm ci`, `npx playwright install chromium webkit`,
 `python scripts/build_pages.py`, and `npx playwright test` for isolated desktop and
 mobile checks. These tests use synthetic browser fixtures and never write real
 accounts or progress. Screenshots are saved to `output/design/` and checked by the
 **Verify classroom design** workflow.
+The suite includes automated WCAG AA checks for representative screens, mobile
+navigation and focus behavior, text enlarged to 200%, and WebKit phone checks.
+Run `python -m unittest discover -s tests -p test_classroom_server.py` for public
+server transport checks. `scripts/test_classroom_api.py` exercises the real
+Supabase access rules with explicitly marked, temporary test accounts; clean up
+those exact accounts after testing.
 
 With Playwright installed, run a local static server and:
 
