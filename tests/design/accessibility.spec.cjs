@@ -44,6 +44,12 @@ test('teacher roster, reports and demo controls are accessible',async({page})=>{
   await page.locator('.assignment-card').filter({hasText:'Class reading'}).getByRole('button',{name:'View words',exact:true}).click();
   await audit(page,'assignment-instructions-detail');
   await page.keyboard.press('Escape');
+  await page.locator('.assignment-card').filter({hasText:'Class reading'}).getByRole('button',{name:'Student progress',exact:true}).click();
+  await expect(page.locator('.assignment-student')).toHaveCount(10);
+  await audit(page,'assignment-student-progress');
+  await page.setViewportSize({width:390,height:844});
+  await audit(page,'assignment-student-progress-mobile');
+  await page.keyboard.press('Escape');
   await page.locator('[data-demo-reset]').click();
   await audit(page,'demo-reset');
 });

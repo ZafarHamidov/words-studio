@@ -78,6 +78,16 @@
   function run(name,args){
     switch(name){
       case 'ws_dashboard':return dashboard(args.p_class_id);
+      case 'ws_assignment_progress':{
+        const a=assignment(args);
+        const students=state.members.filter(m=>m.class_id===a.class_id).map(m=>{
+          const progress=words(a.class_id,m.student_id).filter(w=>w.word_index>=a.start_word&&w.word_index<a.start_word+a.word_count);
+          return {id:m.student_id,name:state.profiles[m.student_id].name,learned:progress.filter(w=>w.status==='learned').length,
+            learning:progress.filter(w=>w.status==='learning').length,due:progress.filter(w=>Date.parse(w.due_at)<=Date.now()).length,
+            last_at:progress.map(w=>w.last_reviewed_at).sort().at(-1)||null};
+        }).sort((a,b)=>a.name.localeCompare(b.name));
+        return {class_id:a.class_id,assignment:{id:a.id,title:a.title,start:a.start_word,count:a.word_count,due:a.due_date,archived:!!a.archived,instructions:a.instructions||''},students,generated_at:now()};
+      }
       case 'ws_review':{
         check(member(args.p_class_id),'Join a class before practicing.');
         if(state.reviews.some(r=>r.id===args.p_event_id))return {saved:true,duplicate:true};
@@ -91,6 +101,13 @@
       }
       case 'ws_student_words':check(owns(args.p_class_id)||(args.p_student_id===viewer()&&member(args.p_class_id)),'These practice records are private.');return words(args.p_class_id,args.p_student_id).map(w=>({...w,attempts:w.total_reviews,correct:w.correct_reviews,last_at:w.last_reviewed_at}));
       case 'ws_update_profile':check(String(args.p_name).trim(),'Enter a name.');state.profiles[viewer()].name=String(args.p_name).trim().slice(0,80);return state.profiles[viewer()];
+      case 'ws_save_class':{
+        check(state.role==='teacher','Choose Teacher to create a demo class.');
+        const name=String(args.p_name||'').trim();check(name.length>=2&&name.length<=60&&Number.isInteger(args.p_goal)&&args.p_goal>=5&&args.p_goal<=100,'Check the class name and weekly goal.');
+        let c=state.classes.find(c=>c.id===args.p_class_id);check(!c||owns(c.id),'Only the class teacher can change settings.');
+        if(!c){c={id:args.p_class_id||crypto.randomUUID(),teacher_id:TEACHER,join_code:crypto.randomUUID().slice(0,8).toUpperCase(),created_at:now()};state.classes.push(c);}
+        Object.assign(c,{name,weekly_goal:args.p_goal});return c;
+      }
       case 'ws_create_class':{
         check(state.role==='teacher','Choose Teacher to create a demo class.');check(args.p_name.trim().length>=2&&args.p_goal>=5&&args.p_goal<=100,'Check the class name and weekly goal.');
         const c={id:crypto.randomUUID(),name:args.p_name,teacher_id:TEACHER,weekly_goal:args.p_goal,join_code:crypto.randomUUID().slice(0,8).toUpperCase(),created_at:now()};state.classes.push(c);return c;

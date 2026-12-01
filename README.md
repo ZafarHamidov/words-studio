@@ -34,6 +34,16 @@ form keeps a stable write ID so a lost response can be retried without duplicate
 If the write succeeds but the following refresh fails, a notice confirms that the
 assignment was saved and offers the normal Refresh action.
 Older assignment-editing clients preserve these instructions.
+Teachers can open **Student progress** on an assignment to see completed,
+in-practice, unstarted, and due-review counts for that word range. Search and
+filter the student list, open a learner's full history, or download a full-class
+assignment report. The report refreshes on demand and remains available for
+archived assignments. Student details recalculate their main totals from the
+latest saved word records; late responses cannot overwrite a reopened view.
+Assignment lists support title/instruction searches, word numbers or ranges,
+overdue filtering for teachers, and due-date or newest-first ordering.
+Class creation and settings also share a retry-safe save function. Retrying
+preserves the class ID, joining code, archive state, and existing progress.
 **Class settings → Archive class** pauses new joins and reviews while retaining
 read access to the history. The teacher can restore the class and its existing code.
 Students can filter the deck by Not started, In practice, Learned, or Due for
@@ -118,7 +128,10 @@ bounded word-progress counters. Raw review history remains intact.
 The dashboard aggregates weekly words, streaks, and assignment completion in
 sets, using covering and learned-word indexes instead of repeated per-student
 history queries. `classroom/study-model.js` holds the pure study-planning and
-word-search rules. Classroom styling is owned by `classroom/base.css`,
+word-search rules; `classroom/report-model.js` owns reporting, assignment search,
+and safe CSV formatting. Assignment reports use one scoped aggregate over word
+progress, without scanning raw review history or issuing a request per student.
+Classroom styling is owned by `classroom/base.css`,
 `cloud.css`, and `design.css`; it no longer depends on the older prototype's CSS.
 For another Supabase project, apply the migrations, update this public config,
 and configure the Auth site/redirect URL to the new `/classroom/` address.
@@ -183,6 +196,9 @@ python -m http.server 8000
 
 Open `http://localhost:8000/_site/`. Pushes to `main` publish `_site` through the
 GitHub Pages workflow. Configure repository Pages settings to use GitHub Actions.
+Each publishing attempt uses a unique artifact name, waits for that exact upload,
+and retries a failed publish once after a short metadata-settling delay. Rerunning
+a job therefore does not collide with an earlier attempt's upload.
 
 ## Local Flask edition
 
@@ -213,7 +229,7 @@ accounts or progress. Screenshots are saved to `output/design/` and checked by t
 The suite includes automated WCAG AA checks for representative screens, mobile
 navigation and focus behavior, text enlarged to 200%, and WebKit phone checks.
 Run `python -m unittest discover -s tests -p 'test_*.py'` for public server and
-safe build-output checks, and `node --test tests/study-model.test.cjs` for study
+safe build-output checks, and `node --test tests/study-model.test.cjs tests/report-model.test.cjs` for study
 planning and word search. `scripts/test_classroom_api.py` exercises the real
 Supabase access rules with explicitly marked, temporary test accounts; clean up
 those exact accounts after testing.

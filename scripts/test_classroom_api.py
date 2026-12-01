@@ -124,6 +124,25 @@ def main():
     assert other_state['assignments'][0]['type'] == 'Active'
     teacher_state = call('teacher', 'ws_dashboard', forbidden)
     assert len(teacher_state['students']) == 2
+    assignment_report_id=teacher_state['assignments'][0]['id']
+    report_args={'p_assignment_id':assignment_report_id}
+    call(None,'ws_assignment_progress',report_args,expected=401)
+    call('student','ws_assignment_progress',report_args,expected=403)
+    call('teacher2','ws_assignment_progress',report_args,expected=403)
+    call('teacher','ws_assignment_progress',{'p_assignment_id':str(uuid.uuid4())},expected=403)
+    report=call('teacher','ws_assignment_progress',report_args)
+    assert report['class_id']==class_id and report['assignment']['count']==5
+    report_students={row['id']:row for row in report['students']}
+    assert set(report_students)=={actors['student']['id'],actors['student2']['id']}
+    assert report_students[actors['student']['id']]['learned']==5
+    assert report_students[actors['student']['id']]['learning']==0
+    assert report_students[actors['student2']['id']]['learned']==0
+    assert report_students[actors['student2']['id']]['learning']==1
+    boundary=call('teacher','ws_create_assignment',{**assignment,'p_start':2,'p_count':2,'p_title':'Range check'})
+    scoped_report=call('teacher','ws_assignment_progress',{'p_assignment_id':boundary['id']})
+    assert next(row for row in scoped_report['students'] if row['id']==actors['student']['id'])['learned']==2
+    assert next(row for row in scoped_report['students'] if row['id']==actors['student2']['id'])['learning']==0
+    call('teacher','ws_archive_assignment',{'p_assignment_id':boundary['id'],'p_archived':True})
     assert sum(student['correct'] for student in teacher_state['students']) == 10
     assert sum(day['reviews'] for day in teacher_state['activity']) == 11
     assert sum(day['again'] for day in teacher_state['activity']) == 1
@@ -155,6 +174,7 @@ def main():
     assert call('student', 'ws_dashboard', forbidden)['assignments'] == []
     archived_state = call('teacher', 'ws_dashboard', forbidden)
     assert archived_state['assignments'][0]['type'] == 'Archived'
+    assert call('teacher','ws_assignment_progress',report_args)['assignment']['archived'] is True
     assert sum(s['learned'] for s in archived_state['students']) == 5
     call('teacher', 'ws_archive_assignment', {**archive, 'p_archived': False})
     assert call('student', 'ws_dashboard', forbidden)['assignments'][0]['type'] == 'Completed'
@@ -214,11 +234,27 @@ def main():
     call('teacher','ws_archive_assignment',{'p_assignment_id':saved['id'],'p_archived':True})
     assert call('teacher','ws_save_assignment',write)['archived'] is True
     second_class=call('teacher','ws_create_class',{'p_name':'Assignment isolation','p_goal':35})
+    empty_assignment=call('teacher','ws_create_assignment',{**assignment,'p_class_id':second_class['id'],'p_start':570,'p_count':1})
+    assert call('teacher','ws_assignment_progress',{'p_assignment_id':empty_assignment['id']})['students']==[]
+    class_write={'p_class_id':str(uuid.uuid4()),'p_name':'  Retry-safe class  ','p_goal':35}
+    call(None,'ws_save_class',class_write,expected=401)
+    call('student','ws_save_class',class_write,expected=403)
+    saved_class=call('teacher','ws_save_class',class_write)
+    repeated_class=call('teacher','ws_save_class',class_write)
+    assert saved_class['id']==repeated_class['id'] and saved_class['join_code']==repeated_class['join_code']
+    assert repeated_class['name']=='Retry-safe class'
+    call('teacher2','ws_save_class',{**class_write,'p_name':'Other teacher'},expected=403)
+    call('teacher','ws_save_class',{**class_write,'p_goal':101},expected=400)
+    call('teacher','ws_save_class',{**class_write,'p_name':'x'},expected=400)
+    call('teacher','ws_archive_class',{'p_class_id':saved_class['id'],'p_archived':True})
+    assert call('teacher','ws_save_class',class_write)['archived'] is True
+    legacy_class=call('teacher','ws_update_class',{'p_class_id':saved_class['id'],'p_name':'Updated archived class','p_goal':40})
+    assert legacy_class['archived'] is True and legacy_class['join_code']==saved_class['join_code']
     call('teacher','ws_save_assignment',{**write,'p_class_id':second_class['id']},expected=403)
     call('teacher','ws_archive_class',{'p_class_id':second_class['id'],'p_archived':True})
     with private.open('a', encoding='utf-8') as output:
         output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
-    print('PASS: fixture login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, idempotent reviews and assignments, teacher instructions, and legacy compatibility.')
+    print('PASS: scoped assignment reports and due counts, retry-safe class and assignment saves, preserved joining codes and archives, cross-user access rules, review summaries, teacher instructions, and legacy compatibility.')
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build_demo(classroom_dir, output):
     output.mkdir(parents=True, exist_ok=True)
-    for name in ('app.js', 'study-model.js', 'base.css', 'cloud.css', 'design.css', 'fonts.css', 'academic_words.json', 'favicon.svg'):
+    for name in ('app.js', 'study-model.js', 'report-model.js', 'base.css', 'cloud.css', 'design.css', 'fonts.css', 'academic_words.json', 'favicon.svg'):
         source = classroom_dir / name
         if source.exists():
             shutil.copyfile(source, output / name)

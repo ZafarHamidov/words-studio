@@ -78,6 +78,17 @@ async function practice(page,explicitAssignment=false) {
     await practice(student,true);
     await teacher.locator('#refresh-button').click();
     await teacher.waitForFunction(id=>document.querySelector(`tr[data-student="${id}"] .nums`)?.textContent.startsWith('10'), env.STUDENT_ID);
+    await teacher.locator('#navigation [data-go=assignments]').click();
+    await teacher.locator('.assignment-card').filter({hasText:'Browser practice'}).first().getByRole('button',{name:'Student progress',exact:true}).click();
+    await teacher.locator('.assignment-student').first().waitFor();
+    assert.equal(await teacher.locator('.assignment-student').count(),2);
+    assert.match(await teacher.locator(`.assignment-student[data-student="${env.STUDENT_ID}"]`).innerText(),/5 \/ 5/);
+    assert.match(await teacher.locator(`.assignment-student[data-student="${env.STUDENT2_ID}"]`).innerText(),/0 \/ 5/);
+    await teacher.locator(`.assignment-student[data-student="${env.STUDENT_ID}"]`).click();
+    await teacher.locator('#student-word-count').filter({hasText:'10 of 10'}).waitFor();
+    assert.match(await teacher.locator('#student-detail-metrics').innerText(),/10 \/ 570/);
+    await teacher.getByRole('button',{name:'Back to assignment progress',exact:true}).click();
+    await teacher.getByRole('button',{name:'Done',exact:true}).click();
 
     await student.setViewportSize({width:390,height:844});
     await student.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));
@@ -107,6 +118,13 @@ async function practice(page,explicitAssignment=false) {
       await other.locator('button[form=class-form]').click();
     }
     await other.locator('[data-action=invite]').first().waitFor();
+    await other.locator('#navigation [data-go=assignments]').click();
+    await other.locator('[data-action=new-assignment]').click();
+    await other.locator('#assignment-form input[name=title]').fill('New member check');
+    await other.locator('#assignment-form input[name=count]').fill('3');
+    await other.locator('button[form=assignment-form]').click();
+    await other.locator('#dialog').waitFor({state:'hidden'});
+    await other.locator('#navigation [data-go=overview]').click();
     await other.locator('[data-action=invite]').first().click();
     const code=(await other.locator('.join-code').innerText()).trim();
     await other.locator('#dialog [data-action=close]').first().click();
@@ -121,6 +139,14 @@ async function practice(page,explicitAssignment=false) {
     await joining.locator('button[form=class-form]').click();
     await joining.locator('#dialog').waitFor({state:'hidden'});
     await joining.waitForFunction(()=>document.querySelector('#breadcrumb-class').textContent==='Browser onboarding class');
+    // The report can see a new join before the older dashboard has refreshed.
+    await other.locator('#navigation [data-go=assignments]').click();
+    await other.getByRole('button',{name:'Student progress',exact:true}).click();
+    await other.locator(`.assignment-student[data-student="${env.STUDENT2_ID}"]`).click();
+    await other.locator('#student-word-count').filter({hasText:'0 of 0'}).waitFor();
+    assert.match(await other.locator('.student-detail-top').innerText(),/Other Student/);
+    await other.getByRole('button',{name:'Done',exact:true}).click();
+    await other.locator('#navigation [data-go=overview]').click();
     await other.locator('#refresh-button').click();
     await other.locator('tr[data-student]').waitFor();
     assert.equal(await other.locator('tr[data-student]').count(),1);
@@ -145,6 +171,6 @@ async function practice(page,explicitAssignment=false) {
     await joining.locator('#password-form [type=submit]').click();
     await joining.locator('#dialog').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
-    console.log('PASS: real login, teacher class creation, joining errors and success, assignment instructions and navigation, two practice sessions, reload persistence, teacher reporting, mobile deck, current-password verification and changes, and sign-out.');
+    console.log('PASS: real class creation, joining, assignment instructions, scoped teacher reports, newly joined students, fresh detail metrics, practice persistence, mobile deck, password changes, and sign-out.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

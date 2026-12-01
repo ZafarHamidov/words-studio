@@ -16,7 +16,7 @@
 
   const avatar = student => `<span class="avatar">${esc(initials(student.name))}</span>`;
 
-  const fmt = date => date ? new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}) : 'No deadline';
+  const fmt = date => date ? new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',...(String(date).slice(0,4)!==schoolDay().slice(0,4)?{year:'numeric'}:{})}) : 'No deadline';
 
   const localDay = date => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 
@@ -27,6 +27,9 @@
 
   let toastTimer,wordFilter='all',assignmentArchived=false,assignmentFilter='all',preferredSessionSize=null,preferredPracticeMode=null,rosterSort='name',studentWordDetails=null,dialogOpener=null,deletingAccount=false;
   let reloadPending=null,studyNeedsRefresh=false,practiceRefreshPending=null;
+  let dialogVersion=0,assignmentProgressDetails=null;
+  const reportPreferences=new Map();
+  let assignmentSearch='',assignmentSort='due';
 
   const isDemo = () => window.WORDS_STUDIO_CONFIG?.demo===true;
   const teacher = () => data?.profile.role==='teacher';
@@ -72,12 +75,13 @@
   function closeDialog(){if(practice?.saving)return;window.speechSynthesis?.cancel();$('dialog').close();practice=null;}
 
   function dialog(title,body,footer=''){
+    dialogVersion++;assignmentProgressDetails=null;
     const opening=!$('dialog').open;
     if(opening){
       dialogOpener=document.activeElement;
       if($('sidebar').classList.contains('open')){mobileNavigation(false,false);dialogOpener=$('mobile-menu');}
     }
-    studentWordDetails=null;delete $('dialog').dataset.studentId;delete $('dialog').dataset.assignmentId;
+    studentWordDetails=null;delete $('dialog').dataset.studentId;delete $('dialog').dataset.assignmentId;delete $('dialog').dataset.assignmentReportId;
     $('dialog').innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${body}${footer?`<div class="dialog-footer">${footer}</div>`:''}`;
     if(opening)$('dialog').showModal();
     else ($('dialog').querySelector('[autofocus]')||$('dialog').querySelector('.dialog-header button'))?.focus({preventScroll:true});
@@ -98,7 +102,7 @@
     }catch{return false;}
   }
   function showAuth(message=''){
-    mobileNavigation(false,false);generation++;data=null;session=null;practice=null;studyNeedsRefresh=false;wordFilter='all';wordSearch='';wordLimit=18;assignmentArchived=false;assignmentFilter='all';search='';filter='all';rosterSort='name';page=1;preferredSessionSize=null;preferredPracticeMode=null;$('dialog').close();$('main').innerHTML='';$('workspace').hidden=true;$('auth-screen').hidden=false;
+    mobileNavigation(false,false);generation++;data=null;session=null;practice=null;studyNeedsRefresh=false;wordFilter='all';wordSearch='';wordLimit=18;assignmentArchived=false;assignmentFilter='all';search='';filter='all';rosterSort='name';page=1;preferredSessionSize=null;preferredPracticeMode=null;reportPreferences.clear();assignmentProgressDetails=null;assignmentSearch='';assignmentSort='due';$('dialog').close();$('main').innerHTML='';$('workspace').hidden=true;$('auth-screen').hidden=false;
     $('main').inert=false;$('main').removeAttribute('aria-busy');$('class-select').disabled=false;
     const joining=new URLSearchParams(location.search).has('join'),signup=authMode==='signup',reset=authMode==='reset',forgot=authMode==='forgot',confirm=authMode==='confirm';
     const canEmail=window.WORDS_STUDIO_CONFIG?.emailDeliveryReady===true;
@@ -170,6 +174,7 @@
       }
       if(stamp!==generation||session?.user.id!==current.user.id)return;
 
+      if(data?.class?.id!==result.class?.id){assignmentSearch='';assignmentFilter='all';assignmentArchived=false;}
       data=result;
 
       try{if(result.class)localStorage.setItem('ws-active-class-'+current.user.id,result.class.id);else localStorage.removeItem('ws-active-class-'+current.user.id);}catch{}
@@ -243,7 +248,7 @@
     if(!a)return `<section class="panel"><div class="panel-head"><h2>Your class goal</h2></div><div class="next-step"><p>${teacher()?'Choose a small part of the 570-word deck for your class to practice.':'Your teacher has not set an assignment yet. You can explore all 570 words.'}</p><button class="button primary" data-action="${teacher()?'new-assignment':'practice'}">${teacher()?'Create an assignment':'Start practice'}</button></div></section>`;
     const learned=data.wordProgress.filter(w=>w.status==='learned'&&w.word_index>=a.start&&w.word_index<a.start+a.count).length;
     const percent=teacher()?(data.students.length?a.complete/data.students.length*100:0):learned/a.count*100;
-    return `<section class="panel"><div class="panel-head"><h2>Class assignment</h2>${assignmentBadge(a)}</div><div class="focus-content" style="padding-top:20px"><div class="assignment-label"><div class="book-cover">${icon('book')}</div><div><strong>${esc(a.title)}</strong><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; ${a.count} words</p></div></div><div class="assignment-meta"><span>${teacher()?`${a.complete} of ${data.students.length} students completed`:`${learned} of ${a.count} words learned`}</span></div><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} completion" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.min(100,percent)}%"></span></div><div class="assignment-footer"><span>Due ${fmt(a.due)}</span><button class="text-link" data-assignment="${a.id}">View assignment</button></div></div></section>`;
+    return `<section class="panel"><div class="panel-head"><h2>Class assignment</h2>${assignmentBadge(a)}</div><div class="focus-content" style="padding-top:20px"><div class="assignment-label"><div class="book-cover">${icon('book')}</div><div><strong>${esc(a.title)}</strong><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; ${a.count} words</p></div></div><div class="assignment-meta"><span>${teacher()?`${a.complete} of ${data.students.length} students completed`:`${learned} of ${a.count} words learned`}</span></div><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} completion" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.min(100,percent)}%"></span></div><div class="assignment-footer"><span>Due ${fmt(a.due)}</span><button class="text-link" ${teacher()?'data-assignment-progress':'data-assignment'}="${a.id}">${teacher()?'Student progress':'View assignment'}</button></div></div></section>`;
   }
 
   function roster(){const count=data.students.filter(attention).length;return `<section class="panel student-panel"><div class="panel-head"><div class="panel-title-group"><h2>Student progress</h2><span class="count-pill">${data.students.length} students</span></div></div><div class="table-toolbar"><div class="tab-group"><button class="filter-tab ${filter==='all'?'selected':''}" data-filter="all" aria-pressed="${filter==='all'}">All students<span class="number">${data.students.length}</span></button><button class="filter-tab ${filter==='attention'?'selected':''}" data-filter="attention" aria-pressed="${filter==='attention'}">Needs attention<span class="number">${count}</span></button><button class="filter-tab ${filter==='new'?'selected':''}" data-filter="new" aria-pressed="${filter==='new'}">Not started<span class="number">${data.students.filter(s=>!s.attempts).length}</span></button></div><div class="roster-tools"><label class="search-field">${icon('search')}<input id="student-search" type="search" value="${esc(search)}" placeholder="Search students…" aria-label="Search students"></label><label class="sort-field"><span>Sort by</span><select id="roster-sort">${[['name','Name'],['progress','Most learned'],['weekly','Weekly practice'],['recent','Last practice'],['due','Due reviews']].map(([value,label])=>`<option value="${value}" ${rosterSort===value?'selected':''}>${label}</option>`).join('')}</select></label></div></div><div class="table-scroll"><table class="cloud-roster"><thead><tr><th>Student</th><th>Words learned</th><th>Weekly goal</th><th>Accuracy</th><th>Last practice</th><th>Status</th></tr></thead><tbody id="student-rows"></tbody></table></div><div class="table-footer"><span id="table-summary" role="status"></span><div class="pagination" id="pagination"></div></div></section>`;}
@@ -272,14 +277,22 @@
 
   function assignments(){
     const current=data.assignments.filter(a=>Boolean(a.archived)===assignmentArchived);
-    const list=teacher()?current:current.filter(a=>assignmentFilter==='all'||(assignmentFilter==='completed')===(a.type==='Completed'))
-      .sort((a,b)=>Number(a.type==='Completed')-Number(b.type==='Completed')||a.due.localeCompare(b.due));
     const tabs=teacher()?`<div class="assignment-tabs tab-group"><button class="filter-tab ${!assignmentArchived?'selected':''}" aria-pressed="${!assignmentArchived}" data-assignment-view="current">Current and completed</button><button class="filter-tab ${assignmentArchived?'selected':''}" aria-pressed="${assignmentArchived}" data-assignment-view="archived">Archived</button></div>`
       :`<div class="assignment-tabs tab-group" aria-label="Filter assignments">${[['all','All assignments'],['pending','To learn'],['completed','Completed']].map(([value,label])=>`<button class="filter-tab ${assignmentFilter===value?'selected':''}" data-assignment-filter="${value}" aria-pressed="${assignmentFilter===value}">${label}<span class="number">${current.filter(a=>value==='all'||(value==='completed')===(a.type==='Completed')).length}</span></button>`).join('')}</div>`;
-    return `${heading(teacher()?'Small goals. Steady progress.':'Your class assignments','Every assignment uses the same 570-word Academic Word List.',teacher()?'<button class="button primary" data-action="new-assignment">New assignment</button>':'')}${tabs}<div class="assignment-list">${list.map(a=>{
+    const status=teacher()&&!assignmentArchived?`<label class="progress-filter">Show<select id="assignment-status-filter"><option value="all">All assignments</option><option value="pending">Still learning</option><option value="completed">Completed</option><option value="overdue">Overdue</option></select></label>`:'';
+    return `${heading(teacher()?'Small goals. Steady progress.':'Your class assignments','Every assignment uses the same 570-word Academic Word List.',teacher()?'<button class="button primary" data-action="new-assignment">New assignment</button>':'')}${tabs}<div class="assignment-list-controls"><label class="search-field">${icon('search')}<input type="search" id="assignment-search" value="${esc(assignmentSearch)}" placeholder="Name, instructions, or word number…" aria-label="Search assignments"></label>${status}<label class="progress-filter">Sort<select id="assignment-sort"><option value="due">Due date</option><option value="newest">Newest first</option></select></label></div><p id="assignment-list-count" class="info-note" role="status"></p><div class="assignment-list" id="assignment-list"></div>`;
+  }
+  function renderAssignmentList(){
+    if(!$('assignment-list'))return;
+    const source=data.assignments.filter(a=>Boolean(a.archived)===assignmentArchived);
+    const list=window.WordsReports.assignments(data.assignments,{archived:assignmentArchived,query:assignmentSearch,filter:assignmentFilter,sort:assignmentSort});
+    $('assignment-sort').value=assignmentSort;
+    if($('assignment-status-filter'))$('assignment-status-filter').value=assignmentFilter;
+    $('assignment-list-count').textContent=`${list.length} of ${source.length} assignments`;
+    $('assignment-list').innerHTML=list.map(a=>{
       const done=teacher()?a.complete:assignmentLearned(a),total=teacher()?data.students.length:a.count;
-      return `<article class="panel assignment-card"><div class="book-cover">${icon('book')}</div><div class="assignment-summary">${assignmentBadge(a)}<h2>${esc(a.title)}</h2><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p>${a.instructions?`<p class="assignment-note-preview"><span>Teacher’s note</span> ${esc(a.instructions)}</p>`:''}</div><div class="assignment-completion"><p>${done} of ${total} ${teacher()?'completed':'words learned'}</p><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} progress" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${Math.max(1,total)}"><span style="width:${total?Math.min(100,done/total*100):0}%"></span></div></div><button class="button" data-assignment="${a.id}">View words</button></article>`;
-    }).join('')||empty(assignmentArchived?'No archived assignments.':!teacher()&&current.length?'No assignments in this view.':'A shared goal starts here.',teacher()?'Create an assignment or restore one from the archive.':current.length?'Choose another filter to see the rest of your assignments.':'Your teacher’s assignments will appear here.')}</div>`;
+      return `<article class="panel assignment-card"><div class="book-cover">${icon('book')}</div><div class="assignment-summary">${assignmentBadge(a)}<h2>${esc(a.title)}</h2><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p>${a.instructions?`<p class="assignment-note-preview"><span>Teacher’s note</span> ${esc(a.instructions)}</p>`:''}</div><div class="assignment-completion"><p>${done} of ${total} ${teacher()?'completed':'words learned'}</p><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} progress" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${Math.max(1,total)}"><span style="width:${total?Math.min(100,done/total*100):0}%"></span></div></div>${teacher()?`<div class="assignment-card-actions"><button class="button primary" data-assignment-progress="${a.id}">Student progress</button><button class="button" data-assignment="${a.id}">View words</button></div>`:`<button class="button" data-assignment="${a.id}">View words</button>`}</article>`;
+    }).join('')||(source.length?'<section class="panel cloud-empty"><h2>No assignments match this view.</h2><p>Try a different search or clear the filters.</p><button class="button" data-action="clear-assignment-search">Clear filters</button></section>':empty(assignmentArchived?'No archived assignments.':'A shared goal starts here.',assignmentArchived?'Archived assignments stay available here for reference.':teacher()?'Create an assignment to give your students a clear focus.':'Your teacher’s assignments will appear here.'));
   }
 
   function deckView(){return `${heading('The words you’ll grow with.','The complete Academic Word List, with dictionary examples.')}<div class="deck-controls"><label class="search-field">${icon('search')}<input id="word-search" type="search" value="${esc(wordSearch)}" placeholder="Find a word, meaning, or number…" aria-label="Search word deck"></label>${!teacher()?`<label class="progress-filter">Progress<select id="word-filter"><option value="all">All words</option><option value="new">Not started</option><option value="learning">In practice</option><option value="learned">Learned</option><option value="due">Due for review</option></select></label>`:''}<span class="deck-count" id="word-count"></span></div><div class="word-grid" id="word-grid"></div><div class="load-more"><button class="button" data-action="more-words" id="more-words">Show more words</button></div>`;}
@@ -297,7 +310,7 @@
     $('more-words').hidden=list.length<=wordLimit;
   }
 
-  function onboarding(){return `<section class="onboarding"><h1>${teacher()?'Make room for your class.':'Your next chapter starts here.'}</h1><p>${teacher()?'Create a class, then share its joining code with your students.':'Enter the class code your teacher shared with you.'}</p><form class="panel" id="onboarding-form">${teacher()?'<label class="dialog-field">Class name<input name="name" maxlength="60" minlength="2" placeholder="e.g. English B2" required></label><label class="dialog-field">Weekly word goal<input name="goal" type="number" min="5" max="100" value="35" required></label>':'<label class="dialog-field">Class code<input name="code" autocomplete="off" placeholder="Your teacher’s class code" maxlength="20" required></label>'}<p class="form-error" role="alert" data-error hidden></p><button class="button primary" type="submit">${teacher()?'Create class':'Join class'}</button></form></section>`;}
+  function onboarding(){return `<section class="onboarding"><h1>${teacher()?'Make room for your class.':'Your next chapter starts here.'}</h1><p>${teacher()?'Create a class, then share its joining code with your students.':'Enter the class code your teacher shared with you.'}</p><form class="panel" id="onboarding-form" data-write-id="${teacher()?crypto.randomUUID():''}">${teacher()?'<label class="dialog-field">Class name<input name="name" maxlength="60" minlength="2" placeholder="e.g. English B2" required></label><label class="dialog-field">Weekly word goal<input name="goal" type="number" min="5" max="100" value="35" required></label>':'<label class="dialog-field">Class code<input name="code" autocomplete="off" placeholder="Your teacher’s class code" maxlength="20" required></label>'}<p class="form-error" role="alert" data-error hidden></p><button class="button primary" type="submit">${teacher()?'Create class':'Join class'}</button></form></section>`;}
 
   function render(){
 
@@ -326,7 +339,7 @@
     else{const student=ownStudent();content=`${heading(`Good to see you, ${data.profile.name.split(' ')[0]}.`,`${data.class.name} · A little stronger, every day.`)}${studentHero(student)}${metrics()}<div class="student-two-cols">${assignmentFocus()}${chart()}</div>${practiceCalendar()}${trouble()}`;}
 
     const archived=data.class.archived?`<section class="archive-notice" role="status"><div><strong>This class is archived</strong><p>Learning records are preserved. New joins and practice are paused.${teacher()?' Restore the class to continue.':' Your teacher can restore it.'}</p></div>${teacher()?'<button class="button" data-action="archive-class">Restore class</button>':''}</section>`:'';
-    $('main').innerHTML=archived+content;rows();words();
+    $('main').innerHTML=archived+content;rows();words();renderAssignmentList();
 
   }
 
@@ -341,7 +354,7 @@
   function invite(){if(data.class.archived){toast('Restore this class before inviting students.');return;}dialog('Bring your class together',`<div class="dialog-body"><p>Share this code with your students. They create a student account, then join your class.</p><div class="join-code">${esc(data.class.join_code)}</div><p class="info-note">Students see their own progress. You see the results for this class.</p></div>`,'<button class="text-link" data-action="rotate-code">Replace code</button><button class="button" data-action="copy-code">Copy code</button><button class="button primary" data-action="copy-invite">Copy joining link</button>');}
   function rotateCode(){dialog('Replace the joining code?',`<form class="dialog-body" id="rotate-code-form"><p>Students already in your class will keep their access and progress. Previous joining codes and links will stop working.</p><p class="form-error" role="alert" data-error hidden></p></form>`,'<button class="button" data-action="invite">Keep current code</button><button class="button primary" type="submit" form="rotate-code-form">Create new code</button>');}
 
-  function classForm(existing=false){dialog(existing?'Class settings':teacher()?'Create a class':'Join a class',`<form class="dialog-body" id="class-form" data-existing="${existing}">${teacher()?`<label class="dialog-field">Class name<input name="name" maxlength="60" minlength="2" value="${existing?esc(data.class.name):''}" required></label><label class="dialog-field">Weekly word goal<input name="goal" type="number" min="5" max="100" value="${existing?data.class.weekly_goal:35}" required></label>`:'<label class="dialog-field">Class code<input name="code" maxlength="20" required></label>'}<p class="form-error" role="alert" data-error hidden></p></form>`,`${existing?`<button class="text-link" data-action="archive-class">${data.class.archived?'Restore class':'Archive class'}</button>`:''}<button class="button" data-action="close">Cancel</button><button class="button primary" type="submit" form="class-form">${existing?'Save changes':teacher()?'Create class':'Join class'}</button>`);}
+  function classForm(existing=false){dialog(existing?'Class settings':teacher()?'Create a class':'Join a class',`<form class="dialog-body" id="class-form" data-existing="${existing}" data-write-id="${existing?data.class.id:crypto.randomUUID()}">${teacher()?`<label class="dialog-field">Class name<input name="name" maxlength="60" minlength="2" value="${existing?esc(data.class.name):''}" required></label><label class="dialog-field">Weekly word goal<input name="goal" type="number" min="5" max="100" value="${existing?data.class.weekly_goal:35}" required></label>`:'<label class="dialog-field">Class code<input name="code" maxlength="20" required></label>'}<p class="form-error" role="alert" data-error hidden></p></form>`,`${existing?`<button class="text-link" data-action="archive-class">${data.class.archived?'Restore class':'Archive class'}</button>`:''}<button class="button" data-action="close">Cancel</button><button class="button primary" type="submit" form="class-form">${existing?'Save changes':teacher()?'Create class':'Join class'}</button>`);}
 
   function assignmentForm(id){
     const a=data.assignments.find(a=>a.id===id);
@@ -352,7 +365,7 @@
     const a=data.assignments.find(a=>a.id===id);if(!a)return;
     const instructions=a.instructions?`<section class="assignment-instructions"><h3>${teacher()?'Instructions':'From your teacher'}</h3><p>${esc(a.instructions)}</p></section>`:'';
     const paused=!teacher()&&data.class.archived;
-    const controls=teacher()?`<button class="button" data-edit-assignment="${a.id}">Edit assignment</button><button class="button" data-archive-assignment="${a.id}" data-archived="${!a.archived}">${a.archived?'Restore assignment':'Archive assignment'}</button><button class="button primary" data-action="close">Done</button>`:paused?'<button class="button primary" data-action="close">Done</button>':`<button class="button primary" data-practice-assignment="${a.id}">Practice words</button>`;
+    const controls=teacher()?`<button class="button primary" data-assignment-progress="${a.id}">Student progress</button><button class="button" data-edit-assignment="${a.id}">Edit assignment</button><button class="button" data-archive-assignment="${a.id}" data-archived="${!a.archived}">${a.archived?'Restore assignment':'Archive assignment'}</button><button class="button primary" data-action="close">Done</button>`:paused?'<button class="button primary" data-action="close">Done</button>':`<button class="button primary" data-practice-assignment="${a.id}">Practice words</button>`;
     dialog(a.title,`<div class="dialog-body"><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p>${instructions}${paused?'<p class="info-note">This class is archived. You can read the words and your saved progress; practice is paused.</p>':''}<div class="trouble-words" style="padding:20px 0">${deck.slice(a.start-1,a.start+a.count-1).map((w,i)=>`<button class="word-chip" data-word="${a.start+i}">${esc(w.word)}</button>`).join('')}</div>${teacher()?'<p class="info-note">Archive an assignment to remove it from students’ lists. You can restore it later; practice records stay saved.</p>':''}</div>`,controls);$('dialog').dataset.assignmentId=id;
   }
 
@@ -380,20 +393,81 @@
     const word=deck[index-1];if(!word)return;
     speechSynthesis.cancel();const speech=new SpeechSynthesisUtterance(word.word);speech.lang='en-GB';speech.rate=.85;speech.onerror=event=>{if(!['interrupted','canceled'].includes(event.error))toast('Audio could not play. Please try again.');};speechSynthesis.speak(speech);
   }
-  function showWord(index){const assignmentId=$('dialog').dataset.assignmentId;const learnerId=$('dialog').dataset.studentId;const learner=data.students.find(s=>s.id===learnerId);const word=deck[index-1];if(!word)return;dialog('Academic Word List',`<div class="dialog-body word-detail"><span class="badge blue">Word ${index} of 570</span><h3 class="word-detail-heading">${esc(word.word)}</h3><div class="word-pronunciation"><p class="phonetic">${esc(word.phonetic||'')}</p>${listenButton(index)}</div><p class="word-definition">${esc(word.hint)}</p>${exampleBlock(word)}${dictionarySources(word)}</div>`,`${learner&&teacher()?`<button class="button" data-student="${learner.id}">Back to ${esc(learner.name.split(' ')[0])}</button>`:''}${assignmentId?`<button class="button" data-assignment="${assignmentId}">Back to assignment</button>`:''}${!teacher()&&!data.class?.archived?`<button class="button primary" data-practice-word="${index}">Practice this word</button>`:''}<button class="button" data-action="close">Done</button>`);}
+  function showWord(index){const assignmentId=$('dialog').dataset.assignmentId;const assignmentReportId=$('dialog').dataset.assignmentReportId;const learnerId=$('dialog').dataset.studentId;const learner=data.students.find(s=>s.id===learnerId);const word=deck[index-1];if(!word)return;dialog('Academic Word List',`<div class="dialog-body word-detail"><span class="badge blue">Word ${index} of 570</span><h3 class="word-detail-heading">${esc(word.word)}</h3><div class="word-pronunciation"><p class="phonetic">${esc(word.phonetic||'')}</p>${listenButton(index)}</div><p class="word-definition">${esc(word.hint)}</p>${exampleBlock(word)}${dictionarySources(word)}</div>`,`${learner&&teacher()?`<button class="button" data-student="${learner.id}" data-assignment-report="${esc(assignmentReportId||'')}">Back to ${esc(learner.name.split(' ')[0])}</button>`:''}${assignmentId?`<button class="button" data-assignment="${assignmentId}">Back to assignment</button>`:''}${!teacher()&&!data.class?.archived?`<button class="button primary" data-practice-word="${index}">Practice this word</button>`:''}<button class="button" data-action="close">Done</button>`);}
 
-  async function showStudent(id){
-    const s=data.students.find(s=>s.id===id);if(!s)return;
+  async function showStudent(id,assignmentReportId=null){
+    if(!teacher())return;
+    let s=data.students.find(s=>s.id===id);
+    if(!s&&assignmentReportId){
+      const currentClass=data.class.id;
+      try{await reloadWorkspace();}catch(error){toast(errorText(error));return;}
+      if(!teacher()||data?.class?.id!==currentClass)return;
+      s=data.students.find(s=>s.id===id);
+    }
+    if(!s){toast('This student is no longer in the class. Refresh the assignment report.');return;}
     const classId=data.class.id;
-    dialog('Student progress',`<div class="dialog-body"><div class="student-detail-top">${avatar(s)}<div><h3>${esc(s.name)}</h3><p>${esc(data.class.name)} &middot; ${last(s)}</p></div></div><div class="detail-metrics"><div><strong>${s.learned} / 570</strong><span>Learned</span></div><div><strong>${s.learning}</strong><span>In practice</span></div><div><strong>${s.attempts?s.accuracy+'%':'—'}</strong><span>Recall accuracy</span></div></div><div class="live-summary"><span><strong>${s.weekly}</strong> words practiced this week</span><span><strong>${s.streak}</strong> day streak</span></div><p class="info-note">Practice is self-reported. A word becomes Learned after two successful recalls.</p><div id="student-assignment-progress"></div><h4 class="word-list-title">Words practiced</h4><div class="student-word-tools"><label class="search-field">${icon('search')}<input type="search" id="student-word-search" placeholder="Find a practiced word…" aria-label="Find a practiced word"></label><label class="progress-filter">Show<select id="student-word-filter"><option value="all">All practiced words</option><option value="learning">In practice</option><option value="learned">Learned</option><option value="due">Due for review</option></select></label></div><p id="student-word-count" class="info-note" role="status"></p><div id="student-word-list" class="student-word-list" aria-live="polite">Loading saved words…</div></div>`,'<button class="button primary" data-action="close">Done</button>');
+    dialog('Student progress',`<div class="dialog-body"><div class="student-detail-top">${avatar(s)}<div><h3>${esc(s.name)}</h3><p>${esc(data.class.name)} &middot; ${last(s)}</p></div></div><div class="detail-metrics" id="student-detail-metrics">${studentMetricMarkup(s)}</div><div class="live-summary"><span><strong>${s.weekly}</strong> words practiced this week</span><span><strong>${s.streak}</strong> day streak</span></div><p class="info-note">Practice is self-reported. A word becomes Learned after two successful recalls.</p><div id="student-assignment-progress"></div><h4 class="word-list-title">Words practiced</h4><div class="student-word-tools"><label class="search-field">${icon('search')}<input type="search" id="student-word-search" placeholder="Find a practiced word…" aria-label="Find a practiced word"></label><label class="progress-filter">Show<select id="student-word-filter"><option value="all">All practiced words</option><option value="learning">In practice</option><option value="learned">Learned</option><option value="due">Due for review</option></select></label></div><p id="student-word-count" class="info-note" role="status"></p><div id="student-word-list" class="student-word-list" aria-live="polite">Loading saved words…</div></div>`,'<button class="button primary" data-action="close">Done</button>');
     $('dialog').dataset.studentId=id;
+    const version=dialogVersion;
+    if(assignmentReportId){$('dialog').dataset.assignmentReportId=assignmentReportId;const back=document.createElement('button');back.className='button';back.dataset.assignmentProgress=assignmentReportId;back.textContent='Back to assignment progress';$('dialog').querySelector('.dialog-footer').prepend(back);}
     try{
       const saved=await rpc('ws_student_words',{p_class_id:classId,p_student_id:id});
-      if(!$('dialog').open||$('dialog').dataset.studentId!==id||data?.class?.id!==classId)return;
+      if(!$('dialog').open||dialogVersion!==version||$('dialog').dataset.studentId!==id||data?.class?.id!==classId)return;
       studentWordDetails={id,classId,words:saved};studentWords();
+      $('student-detail-metrics').innerHTML=studentMetricMarkup(window.WordsReports.studentSummary(saved));
       const current=data.assignments.filter(a=>!a.archived);
       $('student-assignment-progress').innerHTML=current.length?`<h4 class="word-list-title">Assignment progress</h4><div class="learner-assignments">${current.map(a=>{const learned=saved.filter(w=>w.status==='learned'&&w.word_index>=a.start&&w.word_index<a.start+a.count).length;return `<div><div><strong>${esc(a.title)}</strong><span>${learned} / ${a.count} learned</span></div><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} progress" aria-valuenow="${learned}" aria-valuemin="0" aria-valuemax="${a.count}"><span style="width:${learned/a.count*100}%"></span></div></div>`;}).join('')}</div>`:'';
-    }catch(error){if($('dialog').dataset.studentId===id&&$('student-word-list'))$('student-word-list').textContent=errorText(error);}
+    }catch(error){if(dialogVersion===version&&$('dialog').dataset.studentId===id&&$('student-word-list'))$('student-word-list').textContent=errorText(error);}
+  }
+
+  function studentMetricMarkup(s){return `<div><strong>${s.learned} / 570</strong><span>Learned</span></div><div><strong>${s.learning}</strong><span>In practice</span></div><div><strong>${s.attempts?s.accuracy+'%':'—'}</strong><span>Recall accuracy</span></div>`;}
+
+  async function showAssignmentProgress(id){
+    const assignment=data?.assignments.find(a=>a.id===id);if(!teacher()||!assignment)return;
+    const classId=data.class.id;
+    dialog(assignment.title,'<div class="dialog-body assignment-report"><p class="info-note" role="status">Loading assignment progress…</p></div>',`<button class="button" data-assignment="${id}">View words</button><button class="button primary" data-action="close">Done</button>`);
+    const version=dialogVersion;
+    try{
+      const report=await rpc('ws_assignment_progress',{p_assignment_id:id});
+      if(!$('dialog').open||dialogVersion!==version||data?.class?.id!==classId||!teacher())return;
+      if(report?.class_id!==classId||report?.assignment?.id!==id||!Array.isArray(report.students))throw Error('The assignment report could not load. Please try again.');
+      assignmentProgressDetails={...report,options:{filter:'all',query:'',sort:'progress',...reportPreferences.get(id)}};
+      const a=report.assignment,stats=window.WordsReports.summarize(report.students,a.count);
+      $('dialog-title').textContent=a.title;
+      const refreshed=new Date(report.generated_at).toLocaleString('en-GB',{timeZone:'Europe/Berlin',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      $('dialog').querySelector('.assignment-report').innerHTML=`<div class="assignment-report-heading"><div><span class="eyebrow">ASSIGNMENT PROGRESS</span><p>Words ${a.start}&ndash;${a.start+a.count-1} · Due ${fmt(a.due)}${a.archived?' · Archived':''}</p></div><button class="button" data-assignment-progress="${id}" aria-label="Refresh assignment progress">Refresh</button></div><div class="assignment-report-metrics"><div><strong>${stats.completed}<small> / ${stats.total}</small></strong><span>students finished</span></div><div><strong>${stats.notStarted}</strong><span>not started</span></div><div><strong>${stats.due}</strong><span>need a review</span></div></div><div class="assignment-overall"><div><strong>${stats.percent}% of assigned words learned</strong><span>${stats.learned} / ${stats.total*a.count}</span></div><div class="progress-track" role="progressbar" aria-label="Class assignment progress" aria-valuenow="${stats.percent}" aria-valuemin="0" aria-valuemax="100"><span style="width:${stats.percent}%"></span></div></div><details class="assignment-report-help"><summary>How to read this report</summary><p>These totals cover this assignment’s words. Learned means two successful recalls; this is practice, not an exam. The full download includes every student in the class, even when a filter is active.</p></details><div class="assignment-report-tools"><label class="search-field">${icon('search')}<input type="search" id="assignment-student-search" aria-label="Search assignment students" placeholder="Find a student…" value="${esc(assignmentProgressDetails.options.query)}"></label><label class="progress-filter">Show<select id="assignment-student-filter"><option value="all">All students</option><option value="pending">Still learning</option><option value="new">Not started</option><option value="completed">Completed</option><option value="due">Reviews due</option></select></label><label class="progress-filter">Sort<select id="assignment-student-sort"><option value="progress">Least learned</option><option value="most">Most learned</option><option value="name">Name</option><option value="due">Due reviews</option></select></label></div><p class="info-note assignment-report-count" id="assignment-student-count" role="status"></p><div class="assignment-students" id="assignment-students"></div><div class="assignment-report-download"><span>Updated ${esc(refreshed)} · Berlin time</span><button class="button" data-action="export-assignment">Download full report</button></div>`;
+      $('assignment-student-filter').value=assignmentProgressDetails.options.filter;
+      $('assignment-student-sort').value=assignmentProgressDetails.options.sort;
+      renderAssignmentStudents();
+    }catch(error){
+      if(!$('dialog').open||dialogVersion!==version||data?.class?.id!==classId)return;
+      $('dialog').querySelector('.assignment-report').innerHTML=`<div class="report-load-error"><p class="form-error" role="alert">${esc(errorText(error))}</p><button class="button primary" data-assignment-progress="${id}">Try loading progress again</button></div>`;
+    }
+  }
+  function renderAssignmentStudents(resetLimit=true){
+    const report=assignmentProgressDetails;if(!report||!$('assignment-students'))return;
+    if(resetLimit)report.limit=30;
+    const a=report.assignment;
+    report.options={query:$('assignment-student-search').value,filter:$('assignment-student-filter').value,sort:$('assignment-student-sort').value};
+    reportPreferences.set(a.id,{...report.options});
+    const rows=window.WordsReports.select(report.students,a.count,report.options);
+    const visible=rows.slice(0,report.limit||30);
+    $('assignment-student-count').textContent=visible.length===rows.length?`${rows.length} of ${report.students.length} students`:`${visible.length} shown · ${rows.length} matching · ${report.students.length} in class`;
+    $('assignment-students').innerHTML=visible.map(s=>{
+      const state=window.WordsReports.state(s,a.count),remaining=Math.max(0,a.count-s.learned-s.learning);
+      return `<button class="assignment-student" data-student="${s.id}" data-assignment-report="${a.id}"><span class="assignment-student-person">${avatar(s)}<span><strong>${esc(s.name)}</strong><small>${state==='completed'?'Completed':state==='new'?'Not started':'In practice'}${s.due?` · ${s.due} due for review`:''}</small></span></span><span class="assignment-student-progress"><span><strong>${s.learned} / ${a.count}</strong> learned</span><span class="progress-track" role="progressbar" aria-label="${esc(s.name)} assignment progress" aria-valuenow="${s.learned}" aria-valuemin="0" aria-valuemax="${a.count}"><span style="width:${s.learned/a.count*100}%"></span></span><small>${s.learning} in practice · ${remaining} to start</small></span></button>`;
+    }).join('')||`<div class="report-empty"><h3>${report.students.length?'No students match this view.':'No students in this class yet.'}</h3><p>${report.students.length?'Try another name or clear the filters.':'Invite students to start following their progress here.'}</p>${report.students.length?'<button class="button" data-action="clear-assignment-filters">Clear filters</button>':''}</div>`;
+    if(visible.length<rows.length)$('assignment-students').insertAdjacentHTML('beforeend','<div class="report-more"><button class="button" data-action="more-assignment-students">Show more students</button></div>');
+  }
+  function exportAssignmentProgress(){
+    const report=assignmentProgressDetails;if(!teacher()||!report||report.class_id!==data.class?.id)return;
+    const a=report.assignment;
+    const rows=[['Class','Assignment','Word range','Due date','Report date','Student','Learned','In practice','Not started','Reviews due','Status','Last practice in these words (Berlin time)'],
+      ...report.students.map(s=>[data.class.name,a.title,`${a.start}-${a.start+a.count-1}`,a.due,schoolDay(),s.name,s.learned,s.learning,Math.max(0,a.count-s.learned-s.learning),s.due,
+        ({completed:'Completed',learning:'In practice',new:'Not started'})[window.WordsReports.state(s,a.count)],
+        s.last_at?new Date(s.last_at).toLocaleString('en-GB',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'}):'Not started'])];
+    const name=a.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'assignment';
+    downloadCSV(rows,`words-assignment-${name}-${schoolDay()}.csv`);
   }
 
   function practiceQueue(assignmentId,focus){
@@ -591,11 +665,7 @@
     downloadCSV(rows,'words-my-progress-'+reportClassName()+'-'+schoolDay()+'.csv');
   }
   function downloadCSV(rows,filename){
-    const csv=rows.map(row=>row.map(value=>{
-      let cell=String(value);
-      if(/^[\t\r\n]|^\s*[=+\-@]/.test(cell))cell="'"+cell;
-      return '"'+cell.replace(/"/g,'""')+'"';
-    }).join(',')).join('\r\n');
+    const csv=window.WordsReports.csv(rows);
     const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'})),link=document.createElement('a');
     link.href=url;link.download=filename;
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -614,8 +684,11 @@
 
     if(target.dataset.go){event.preventDefault();history.replaceState(null,'','#'+target.dataset.go);navigate(target.dataset.go);return;}
 
-    if(target.dataset.student){await showStudent(target.dataset.student);return;}
-    if(target.dataset.assignmentView){assignmentArchived=target.dataset.assignmentView==='archived';render();return;}
+    if(target.dataset.student){await showStudent(target.dataset.student,target.dataset.assignmentReport);return;}
+    if(target.dataset.action==='clear-assignment-search'){assignmentSearch='';assignmentFilter='all';render();$('assignment-search').focus();return;}
+    if(target.dataset.assignmentProgress){await showAssignmentProgress(target.dataset.assignmentProgress);return;}
+    if(target.dataset.action==='more-assignment-students'&&assignmentProgressDetails){const previous=assignmentProgressDetails.limit;assignmentProgressDetails.limit+=30;renderAssignmentStudents(false);$('assignment-students').querySelectorAll('.assignment-student')[previous]?.focus();return;}
+    if(target.dataset.assignmentView){assignmentArchived=target.dataset.assignmentView==='archived';assignmentFilter='all';render();return;}
     if(target.dataset.assignmentFilter){assignmentFilter=target.dataset.assignmentFilter;render();$('main').querySelector(`[data-assignment-filter="${assignmentFilter}"]`)?.focus({preventScroll:true});return;}
     if(target.dataset.editAssignment){assignmentForm(target.dataset.editAssignment);return;}
     if(target.dataset.archiveAssignment){target.disabled=true;try{await rpc('ws_archive_assignment',{p_assignment_id:target.dataset.archiveAssignment,p_archived:target.dataset.archived==='true'});closeDialog();view='assignments';await reloadWorkspace();toast('Assignment '+(target.dataset.archived==='true'?'archived':'restored'));}catch(e){target.disabled=false;toast(errorText(e));}return;}
@@ -646,6 +719,8 @@
 
     if(target.id==='logout-button'){if(isDemo()){location.href=new URL('../classroom/',location.href);return;}authMode='login';const result=await client.auth.signOut({scope:'local'});if(result.error){toast(errorText(result.error));return;}showAuth();return;}
 
+    if(target.dataset.action==='export-assignment'){exportAssignmentProgress();return;}
+    if(target.dataset.action==='clear-assignment-filters'&&assignmentProgressDetails){$('assignment-student-search').value='';$('assignment-student-filter').value='all';renderAssignmentStudents();$('assignment-student-search').focus();return;}
     switch(target.dataset.action){
 
       case 'close':closeDialog();break;
@@ -685,9 +760,9 @@
 
   });
 
-  document.addEventListener('input',event=>{if(event.target.id==='student-word-search')studentWords();if(event.target.closest('#assignment-form')&&['start','count'].includes(event.target.name))assignmentPreview();if(event.target.id==='student-search'){search=event.target.value;page=1;rows();}if(event.target.id==='word-search'){wordSearch=event.target.value;wordLimit=18;words();}});
+  document.addEventListener('input',event=>{if(event.target.id==='assignment-search'){assignmentSearch=event.target.value;renderAssignmentList();return;}if(event.target.id==='assignment-student-search')renderAssignmentStudents();if(event.target.id==='student-word-search')studentWords();if(event.target.closest('#assignment-form')&&['start','count'].includes(event.target.name))assignmentPreview();if(event.target.id==='student-search'){search=event.target.value;page=1;rows();}if(event.target.id==='word-search'){wordSearch=event.target.value;wordLimit=18;words();}});
 
-  document.addEventListener('change',async event=>{if(event.target.id==='student-word-filter'){studentWords();return;}if(event.target.id==='roster-sort'){rosterSort=event.target.value;page=1;rows();return;}if(event.target.id==='word-filter'){wordFilter=event.target.value;wordLimit=18;words();return;}if(event.target.id==='class-select'){view='overview';search='';filter='all';try{await openWorkspace(event.target.value);}catch(e){banner(errorText(e));}}});
+  document.addEventListener('change',async event=>{if(event.target.id==='assignment-status-filter'){assignmentFilter=event.target.value;renderAssignmentList();return;}if(event.target.id==='assignment-sort'){assignmentSort=event.target.value;renderAssignmentList();return;}if(['assignment-student-filter','assignment-student-sort'].includes(event.target.id)){renderAssignmentStudents();return;}if(event.target.id==='student-word-filter'){studentWords();return;}if(event.target.id==='roster-sort'){rosterSort=event.target.value;page=1;rows();return;}if(event.target.id==='word-filter'){wordFilter=event.target.value;wordLimit=18;words();return;}if(event.target.id==='class-select'){view='overview';search='';filter='all';try{await openWorkspace(event.target.value);}catch(e){banner(errorText(e));}}});
 
   document.addEventListener('submit',async event=>{
 
@@ -695,13 +770,19 @@
 
     if(form.id==='auth-form')await busy(form,()=>submitAuth(fields));
     if(form.id==='delete-account-form')await busy(form,()=>submitAccountDeletion(fields));
-    if(form.id==='onboarding-form'||form.id==='class-form')await busy(form,async()=>{const existing=form.dataset.existing==='true';const result=teacher()?await rpc(existing?'ws_update_class':'ws_create_class',{...(existing?{p_class_id:data.class.id}:{}),p_name:String(fields.get('name')).trim(),p_goal:Number(fields.get('goal'))}):await rpc('ws_join_class',{p_code:String(fields.get('code'))});closeDialog();view='overview';await openWorkspace(result.id);});
+    if(form.id==='onboarding-form'||form.id==='class-form')await busy(form,async()=>{
+      const result=teacher()?await rpc('ws_save_class',{p_class_id:form.dataset.writeId,p_name:String(fields.get('name')).trim(),p_goal:Number(fields.get('goal'))}):await rpc('ws_join_class',{p_code:String(fields.get('code'))});
+      view='overview';
+      try{await openWorkspace(result.id);}
+      catch{throw Error(teacher()?'Your class is saved, but it could not load. Retry to open it; this will keep the same class.':'You joined the class, but it could not load. Retry to open it.');}
+      closeDialog();
+    });
 
     if(form.id==='assignment-form')await busy(form,async()=>{
       const start=Number(fields.get('start')),count=Number(fields.get('count'));
       if(start+count-1>570)throw Error('This range goes beyond word 570.');
       await rpc('ws_save_assignment',{p_assignment_id:form.dataset.writeId,p_class_id:form.dataset.classId,p_title:String(fields.get('title')).trim(),p_start:start,p_count:count,p_due:fields.get('due'),p_instructions:String(fields.get('instructions')||'').trim()});
-      closeDialog();view='assignments';
+      closeDialog();view='assignments';assignmentSearch='';assignmentFilter='all';
       try{await reloadWorkspace();toast('Assignment saved');}
       catch{banner('Your assignment is saved. The classroom could not refresh. Use Refresh to load the latest assignments.');}
     });
@@ -751,6 +832,7 @@
 
       const config=window.WORDS_STUDIO_CONFIG;if(!config?.url||!config?.publishableKey||!window.supabase)throw Error('Classroom setup is incomplete. Please try again later.');
 
+      if(!window.WordsStudy||!window.WordsReports)throw Error('Part of Words could not load. Refresh to try again.');
       const fragment=new URLSearchParams(location.hash.slice(1));
       const recoveryRequested=!isDemo()&&(fragment.get('type')==='recovery'||new URLSearchParams(location.search).get('auth')==='recovery');
       const linkError=!isDemo()&&(fragment.get('error_description')||new URLSearchParams(location.search).get('error_description'));

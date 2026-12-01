@@ -17,9 +17,11 @@ jobs:
     # The organization copy is deployed by TLF PaaS, not GitHub Pages.
     if: github.repository == 'ZafarHamidov/words-studio'
     runs-on: ubuntu-latest
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -37,15 +39,18 @@ jobs:
         run: python scripts/build_pages.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
+        id: pages_artifact
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: _site
       - name: Wait for artifact availability
         env:
           GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
         run: |
           for attempt in $(seq 1 12); do
-            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length')
-            if [ "$count" -eq 1 ]; then
+            ready=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PAGES_ARTIFACT_ID" --jq '(.expired == false and .size_in_bytes > 0)' 2>/dev/null || echo false)
+            if [ "$ready" = "true" ]; then
               exit 0
             fi
             sleep 5
@@ -54,4 +59,16 @@ jobs:
           exit 1
       - name: Publish
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
+      - name: Allow publishing metadata to settle
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 10
+      - name: Retry publishing
+        if: steps.deployment.outcome == 'failure'
+        id: deployment_retry
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}

@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/study-model.test.cjs
+      - run: node --test tests/study-model.test.cjs tests/report-model.test.cjs
       - run: npx playwright install --with-deps chromium webkit
       - run: python scripts/build_pages.py
       - run: npx playwright test

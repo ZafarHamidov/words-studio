@@ -15,6 +15,49 @@ async function role(page, value) {
 }
 async function noOverflow(page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
 
+test('teacher assignment reports show scoped progress, filters, full downloads and return navigation',async({page})=>{
+  const remote=await open(page,'teacher');
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.getByRole('button',{name:'Student progress',exact:true}).click();
+  await expect(page.locator('.assignment-report-metrics>div').nth(0)).toContainText('2 / 10');
+  await expect(page.locator('.assignment-report-metrics>div').nth(1)).toContainText('6');
+  await expect(page.locator('.assignment-report-metrics>div').nth(2)).toContainText('2');
+  await expect(page.locator('.assignment-student')).toHaveCount(10);
+  await page.locator('#assignment-student-filter').selectOption('completed');
+  await expect(page.locator('.assignment-student')).toHaveCount(2);
+  await page.locator('#assignment-student-filter').selectOption('due');
+  await expect(page.locator('.assignment-student')).toHaveCount(2);
+  await page.locator('#assignment-student-filter').selectOption('new');
+  await page.locator('#assignment-student-search').fill(' Jordan ');
+  await expect(page.locator('.assignment-student')).toHaveCount(1);
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download full report',exact:true}).click();
+  const file=await download;
+  expect(file.suggestedFilename()).toMatch(/^words-assignment-academic-essentials-/);
+  const csv=require('node:fs').readFileSync(await file.path(),'utf8');
+  expect(csv).toContain('Word range');expect(csv).toContain('81-115');
+  expect(csv).toContain('Casey Patel');expect(csv).toContain('Jordan Lee');
+  await page.locator('.assignment-student').click();
+  await expect(page.locator('#student-word-count')).toHaveText('0 of 0 practiced words');
+  await page.getByRole('button',{name:'Back to assignment progress',exact:true}).click();
+  await expect(page.locator('#assignment-student-search')).toHaveValue(' Jordan ');
+  await expect(page.locator('#assignment-student-filter')).toHaveValue('new');
+  await page.locator('#assignment-student-search').fill('Alex');
+  await page.locator('#assignment-student-filter').selectOption('all');
+  await page.locator('.assignment-student').click();
+  await page.locator('#student-word-search').fill('abandon');
+  await page.locator('#student-word-list .student-word').click();
+  await page.getByRole('button',{name:'Back to Alex',exact:true}).click();
+  await page.getByRole('button',{name:'Back to assignment progress',exact:true}).click();
+  await expect(page.locator('#assignment-student-search')).toHaveValue('Alex');
+  await page.locator('#assignment-student-search').fill('');
+  await page.locator('#assignment-student-sort').selectOption('most');
+  await expect(page.locator('.assignment-student').first()).toContainText('Casey Patel');
+  await noOverflow(page);
+  await page.screenshot({path:'output/design/assignment-progress-desktop.png'});
+  expect(remote).toEqual([]);
+});
+
 test('public demo is isolated, practice persists, and teacher reports reflect the student',async({page})=>{
   const remote=await open(page);
   await expect(page.locator('.demo-bar')).toContainText('Sample classroom');

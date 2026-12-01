@@ -7,6 +7,26 @@ async function open(page,role='student',width=390){
 }
 async function fits(page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
 
+test('assignment reports keep filters, students and downloads usable on phones and enlarged text',async({page,browserName})=>{
+  await open(page,'teacher',320);
+  await page.locator('#mobile-menu').click();
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.getByRole('button',{name:'Student progress',exact:true}).click();
+  await expect(page.locator('.assignment-student')).toHaveCount(10);
+  await fits(page);
+  await page.locator('#assignment-student-filter').selectOption('new');
+  await expect(page.locator('.assignment-student')).toHaveCount(6);
+  await page.screenshot({path:`output/design/${browserName}-assignment-progress-mobile.png`});
+  await page.setViewportSize({width:390,height:844});
+  await page.addStyleTag({content:'html{font-size:200%!important}'});
+  await fits(page);
+  await page.locator('#assignment-student-search').fill('Jordan');
+  await expect(page.locator('.assignment-student')).toHaveCount(1);
+  await page.getByRole('button',{name:'Download full report',exact:true}).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button',{name:'Download full report',exact:true})).toBeInViewport({ratio:1});
+  await fits(page);
+});
+
 test('mobile navigation keeps focus inside and restores the page on closing or resizing',async({page})=>{
   await open(page);
   await page.locator('#mobile-menu').click();

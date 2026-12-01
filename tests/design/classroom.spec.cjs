@@ -38,13 +38,38 @@ async function open(page, role = null, path = '', failReview = false, counts = n
       window.fixtureReviews = [];
       window.fixtureDashboardCalls = 0;
       window.fixtureAssignmentSaves = [];
+      window.fixtureClassSaves=[];
       window.fixturePasswordUpdates = [];
       window.fixturePasswordChecks = [];
       window.fixtureJoins = [];
+      window.fixtureReportCalls=0;
       let failedReview = false;
       window.supabase = {createClient:() => ({
         auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};},signInWithPassword:async args=>{window.fixturePasswordChecks.push(args);return {error:args.password==='wrong-current'?{message:'Invalid login credentials'}:null};},updateUser:async args=>{window.fixturePasswordUpdates.push(args);return {error:null};}},
         rpc:async(name,args)=>{
+          if(name==='ws_save_class'){
+            window.fixtureClassSaves.push(args);
+            const existing=state.classes.find(c=>c.id===args.p_class_id);
+            if(!existing){state.classes.push({id:args.p_class_id,name:args.p_name});state.students=[];state.assignments=[];}
+            state.class={...(state.class?.id===args.p_class_id?state.class:{}),id:args.p_class_id,name:args.p_name,weekly_goal:args.p_goal,teacher_id:'teacher',join_code:'RETRYCODE'};
+            state.classes.find(c=>c.id===args.p_class_id).name=args.p_name;
+            if(window.fixtureLoseClassResponse){window.fixtureLoseClassResponse=false;return {data:null,error:{message:'Network connection lost'}};}
+            return {data:structuredClone(state.class),error:null};
+          }
+          if(name==='ws_assignment_progress'){
+            window.fixtureReportCalls++;
+            if(window.fixtureReportNewMember&&!state.students.some(s=>s.id==='late-joiner'))state.students.push({...state.students[0],id:'late-joiner',name:'Late Learner',learned:0,learning:0,attempts:0,weekly:0,streak:0});
+            if(window.fixtureFailNextReport){window.fixtureFailNextReport=false;return {data:null,error:{message:'Network connection lost'}};}
+            const a=state.assignments.find(a=>a.id===args.p_assignment_id);
+            const report={class_id:state.class.id,assignment:{...a,title:window.fixtureReportTitle||a.title},generated_at:new Date().toISOString(),students:state.students.map(s=>{const learned=Math.min(s.learned,a.count);return {...s,learned,learning:Math.min(s.learning,a.count-learned),due:s.due||0};})};
+            if(window.fixtureDelayNextReport){window.fixtureDelayNextReport=false;await new Promise(resolve=>window.releaseAssignmentReport=resolve);}
+            return {data:structuredClone(report),error:null};
+          }
+          if(name==='ws_student_words'){
+            const result=structuredClone(window.fixtureStudentResponse||[]);
+            if(window.fixtureDelayNextStudentDetails){window.fixtureDelayNextStudentDetails=false;await new Promise(resolve=>window.releaseStudentDetails=resolve);}
+            return {data:result,error:null};
+          }
           if(name==='ws_join_class'){window.fixtureJoins.push(args);return {data:{id:state.class.id},error:null};}
           if(name==='ws_save_assignment'){
             window.fixtureAssignmentSaves.push(args);
@@ -101,6 +126,47 @@ test('deck loading failures and expired recovery links show useful errors withou
   await expect(page.locator('#auth-form')).toContainText('Email recovery is not available yet');
   expect(new URL(page.url()).hash).toBe('');
   expect(errors).toEqual([]);
+});
+
+test('a missing reporting module offers a reload instead of a broken classroom',async({page})=>{
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/classroom/report-model.js',route=>route.fulfill({contentType:'application/javascript',body:'/* temporarily unavailable */'}));
+  await open(page);
+  await expect(page.locator('#auth-form [data-error]')).toContainText('Part of Words could not load');
+  await expect(page.locator('#auth-form [type=submit]')).toBeDisabled();
+  await expect(page.locator('[data-action=reload]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('assignment search combines word ranges, overdue filters and sorting without losing focus',async({page})=>{
+  const assignments=[
+    {id:'later',title:'Reading focus',instructions:'Write five sentences',start:100,count:10,due:'2027-01-15',type:'Active',complete:0},
+    {id:'late',title:'First five',start:1,count:5,due:'2026-11-30',type:'Closed',complete:0},
+    {id:'done',title:'Completed reading',start:100,count:10,due:'2026-11-29',type:'Completed',complete:3},
+    {id:'old',title:'Previous set',start:100,count:10,due:'2026-11-20',type:'Archived',archived:true,complete:1},
+  ];
+  await open(page,'teacher','',false,null,{assignments});
+  await page.locator('#navigation [data-go=assignments]').click();
+  await expect(page.locator('.assignment-card').first()).toContainText('First five');
+  await page.locator('#assignment-search').fill(' #105 ');
+  await expect(page.locator('#assignment-search')).toBeFocused();
+  await expect(page.locator('.assignment-card')).toHaveCount(2);
+  await expect(page.locator('#assignment-list-count')).toHaveText('2 of 3 assignments');
+  await page.locator('#assignment-search').fill('sentences');
+  await expect(page.locator('.assignment-card')).toHaveCount(1);
+  await page.locator('#assignment-search').fill('');
+  await page.locator('#assignment-status-filter').selectOption('overdue');
+  await expect(page.locator('.assignment-card')).toHaveCount(1);
+  await expect(page.locator('.assignment-card')).toContainText('First five');
+  await page.locator('#assignment-search').fill('reading');
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  await expect(page.locator('.assignment-card')).toHaveCount(3);
+  await expect(page.locator('#assignment-search')).toBeFocused();
+  await page.locator('#assignment-sort').selectOption('newest');
+  await expect(page.locator('.assignment-card').first()).toContainText('Reading focus');
+  await page.locator('[data-assignment-view=archived]').click();
+  await expect(page.locator('.assignment-card')).toHaveCount(1);
+  await expect(page.locator('.assignment-card')).toContainText('Previous set');
 });
 
 test('dictionary examples retain the meaning and part of speech supplied by their source',async({page})=>{
@@ -225,6 +291,94 @@ test('a summary refresh failure does not hide a successful assignment save',asyn
 test('account initials preserve Unicode characters and trim names',async({page})=>{
   await open(page,'student','',false,null,{profile:{id:'student',role:'student',name:'  🎓 Zafar  '}});
   await expect(page.locator('#account-button .avatar')).toHaveText('🎓Z');
+});
+
+test('creating a class retries one ID after lost responses and failed classroom loads',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#class-add').click();
+  await page.locator('#class-form input[name=name]').fill('Reading club');
+  await page.evaluate(()=>window.fixtureLoseClassResponse=true);
+  await page.locator('button[form=class-form]').click();
+  await expect(page.locator('#class-form [data-error]')).toContainText('Check your connection');
+  await page.evaluate(()=>window.fixtureFailNextDashboard=true);
+  await page.locator('button[form=class-form]').click();
+  await expect(page.locator('#class-form [data-error]')).toContainText('Your class is saved');
+  await page.locator('button[form=class-form]').click();
+  await expect(page.locator('#dialog')).not.toBeVisible();
+  await expect(page.locator('#breadcrumb-class')).toHaveText('Reading club');
+  await expect(page.locator('#class-select option').filter({hasText:'Reading club'})).toHaveCount(1);
+  const saves=await page.evaluate(()=>window.fixtureClassSaves);
+  expect(saves).toHaveLength(3);expect(saves[0]).toEqual(saves[1]);expect(saves[0]).toEqual(saves[2]);
+});
+
+test('first-class onboarding also keeps its write ID when saving is retried',async({page})=>{
+  await open(page,'teacher','',false,null,{class:null,classes:[],students:[],assignments:[],wordProgress:[]});
+  await page.locator('#onboarding-form input[name=name]').fill('First class');
+  await page.evaluate(()=>window.fixtureLoseClassResponse=true);
+  await page.locator('#onboarding-form [type=submit]').click();
+  await expect(page.locator('#onboarding-form [data-error]')).toContainText('Check your connection');
+  await page.locator('#onboarding-form [type=submit]').click();
+  await expect(page.locator('#breadcrumb-class')).toHaveText('First class');
+  const saves=await page.evaluate(()=>window.fixtureClassSaves);
+  expect(saves).toHaveLength(2);expect(saves[0].p_class_id).toBe(saves[1].p_class_id);
+});
+
+test('a late response cannot replace a reopened assignment or student dialog',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.evaluate(()=>{window.fixtureDelayNextReport=true;window.fixtureReportTitle='Old report';});
+  await page.getByRole('button',{name:'Student progress',exact:true}).first().click();
+  await page.waitForFunction(()=>!!window.releaseAssignmentReport);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>window.fixtureReportTitle='Latest report');
+  await page.getByRole('button',{name:'Student progress',exact:true}).first().click();
+  await expect(page.locator('#dialog-title')).toHaveText('Latest report');
+  await page.evaluate(()=>window.releaseAssignmentReport());
+  await expect(page.locator('#dialog-title')).toHaveText('Latest report');
+  await page.keyboard.press('Escape');
+  await page.locator('#navigation [data-go=students]').click();
+  await page.evaluate(()=>{window.fixtureDelayNextStudentDetails=true;window.fixtureStudentResponse=[{word_index:1,status:'learning',attempts:1,correct:0}];});
+  await page.locator('tr[data-student=student]').click();
+  await page.waitForFunction(()=>!!window.releaseStudentDetails);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>window.fixtureStudentResponse=[{word_index:2,status:'learning',attempts:1,correct:0}]);
+  await page.locator('tr[data-student=student]').click();
+  await expect(page.locator('#student-word-list')).toContainText('abstract');
+  await page.evaluate(()=>window.releaseStudentDetails());
+  await expect(page.locator('#student-word-list')).toContainText('abstract');
+  await expect(page.locator('#student-word-list')).not.toContainText('abandon');
+});
+
+test('assignment reports recover from a failed load and keep large classes manageable',async({page})=>{
+  const students=Array.from({length:100},(_,i)=>({...fixture('teacher').students[0],id:'learner-'+i,name:'Learner '+String(i+1).padStart(3,'0'),learned:i%36,learning:0}));
+  await open(page,'teacher','',false,null,{students});
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.evaluate(()=>window.fixtureFailNextReport=true);
+  await page.getByRole('button',{name:'Student progress',exact:true}).first().click();
+  await expect(page.locator('.report-load-error')).toContainText('Check your connection');
+  await page.getByRole('button',{name:'Try loading progress again',exact:true}).click();
+  await expect(page.locator('.assignment-student')).toHaveCount(30);
+  await page.getByRole('button',{name:'Show more students',exact:true}).click();
+  await expect(page.locator('.assignment-student')).toHaveCount(60);
+  await expect(page.locator('.assignment-student').nth(30)).toBeFocused();
+  await page.locator('#assignment-student-search').fill(' Learner 100 ');
+  await expect(page.locator('.assignment-student')).toHaveCount(1);
+  await page.locator('#assignment-student-search').fill('nobody');
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  await expect(page.locator('.assignment-student')).toHaveCount(30);
+  await expect(page.locator('#assignment-student-search')).toBeFocused();
+});
+
+test('a student who joined after the dashboard loaded can be opened from an assignment report',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.evaluate(()=>window.fixtureReportNewMember=true);
+  await page.getByRole('button',{name:'Student progress',exact:true}).first().click();
+  await page.locator('#assignment-student-search').fill('Late Learner');
+  await page.locator('.assignment-student').click();
+  await expect(page.locator('.student-detail-top')).toContainText('Late Learner');
+  await expect(page.locator('#student-word-count')).toHaveText('0 of 0 practiced words');
+  expect(await page.evaluate(()=>window.fixtureDashboardCalls)).toBe(2);
 });
 
 test('student invitations opened by a teacher are explained and cleared before another sign-in',async({page})=>{
