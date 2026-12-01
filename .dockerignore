@@ -9,6 +9,8 @@
 *.db
 *.db-*
 *.sqlite3
+*.sqlite
+*.sqlite3-*
 *.pdf
 __pycache__
 **/__pycache__
