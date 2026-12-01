@@ -27,17 +27,19 @@ function fixture(role) {
   };
 }
 
-async function open(page, role = null, path = '') {
+async function open(page, role = null, path = '', failReview = false) {
   const state = fixture(role || 'student');
   await page.route('**/classroom/supabase.js', route => route.fulfill({ contentType: 'application/javascript', body: `
     (() => {
       let state = ${JSON.stringify(state)}, session = ${role ? `{user:{id:${JSON.stringify(role)},email:'fixture@example.com'}}` : 'null'}, callback;
       window.fixtureReviews = [];
+      let failedReview = false;
       window.supabase = {createClient:() => ({
         auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};}},
         rpc:async(name,args)=>{
           if(name==='ws_review'){
             window.fixtureReviews.push(args);
+            if(${failReview}&&!failedReview){failedReview=true;return {data:null,error:{message:'Network connection lost'}};}
             return {data:{saved:true},error:null};
           }
           if(name==='ws_dashboard')return {data:structuredClone(state),error:null};
@@ -66,6 +68,21 @@ test('sign-in and signup keep clear controls and Student default at every size',
   await noOverflow(page);
   await expect(page.locator('#auth-form button[type=submit]')).toBeVisible();
   await page.screenshot({ path: 'output/design/signup-mobile.png', fullPage: true });
+});
+
+test('a failed answer retries the same event without changing the chosen response', async ({ page }) => {
+  await open(page, 'student', '', true);
+  await page.locator('[data-action=practice]').first().click();
+  await page.getByRole('button', { name: /Show meaning/ }).click();
+  await page.locator('[data-review=remembered]').click();
+  await expect(page.locator('#practice-error')).toBeVisible();
+  await expect(page.locator('[data-review=again]')).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry saving answer', exact: true }).click();
+  await expect(page.locator('.practice-counter')).toHaveText('2 / 5');
+  const attempts = await page.evaluate(() => window.fixtureReviews);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0].p_event_id).toBe(attempts[1].p_event_id);
+  expect(attempts[1].p_answer).toBe('remembered');
 });
 
 test('the student home previews the actual next word and saves the chosen answer', async ({ page }) => {

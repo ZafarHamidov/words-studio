@@ -12,8 +12,19 @@
       const id=n===0?STUDENT:'demo-student-'+n, learned=[82,42,0,131,56,94,23,160,63,38][n], learning=n===2?0:8+n;
       state.profiles[id]={id,name,role:'student'};
       state.members.push({class_id:CLASS,student_id:id});
-      for(let index=1;index<=learned+learning;index++)state.progress.push({class_id:CLASS,student_id:id,word_index:index,status:index<=learned?'learned':'learning',success_streak:index<=learned?2:1,total_reviews:2,correct_reviews:index<=learned?2:1,last_reviewed_at:now(),due_at:new Date(Date.now()+(index<=learned?86400000:-3600000)).toISOString()});
-      if(n!==2)for(let k=0;k<12+n;k++)state.reviews.push({id:'seed-'+n+'-'+k,class_id:CLASS,student_id:id,word_index:k+1,answer:k%5===0?'again':'remembered',reviewed_at:new Date(Date.now()-(k%6)*86400000).toISOString()});
+      const offset=n===7?8:0;
+      function review(index,answer,age,key){const date=new Date(Date.now()-age*86400000).toISOString();state.reviews.push({id:'seed-'+n+'-'+key,class_id:CLASS,student_id:id,word_index:index,answer,reviewed_at:date});return date;}
+      for(let index=1;index<=learned+learning;index++){
+        const mastered=index<=learned,extra=n===1&&mastered?2:0;
+        if(extra){review(index,'again',25,'wrong-a-'+index);review(index,'again',24,'wrong-b-'+index);}
+        review(index,mastered?'remembered':'again',mastered?22:3+offset,'first-'+index);
+        const last=review(index,'remembered',mastered?21:2+offset,'second-'+index);
+        state.progress.push({class_id:CLASS,student_id:id,word_index:index,status:mastered?'learned':'learning',success_streak:mastered?2:1,total_reviews:2+extra,correct_reviews:mastered?2:1,last_reviewed_at:last,due_at:new Date(Date.now()+(mastered?86400000:-3600000)).toISOString()});
+      }
+      if(n!==2)for(let k=0;k<12+n;k++){
+        const w=state.progress.find(w=>w.student_id===id&&w.word_index===k+1);
+        w.total_reviews++;w.correct_reviews++;w.success_streak++;w.last_reviewed_at=review(k+1,'remembered',k%6+offset,'recent-'+k);
+      }
     });
     const due=new Date();due.setDate(due.getDate()+7);
     state.assignments=[{id:'demo-assignment',class_id:CLASS,title:'Academic essentials',start_word:81,word_count:35,due_date:day(due),archived:false,created_at:now()}];
@@ -105,6 +116,6 @@
     const role=event.target.closest('[data-demo-role]');if(role){state.role=role.dataset.demoRole;persist();const url=new URL(location.href);url.searchParams.set('role',state.role);url.hash='overview';location.href=url;}
     if(event.target.closest('[data-demo-reset]'))reset.showModal();
     if(event.target.closest('[data-demo-cancel]'))reset.close();
-    if(event.target.closest('[data-demo-confirm]')){state=seed();persist();location.href=new URL('./',location.href);}
+    if(event.target.closest('[data-demo-confirm]')){for(const id of [TEACHER,STUDENT]){try{localStorage.removeItem('words-session-size-'+id);localStorage.removeItem('ws-active-class-'+id);}catch{}}state=seed();persist();location.href=new URL('./',location.href);}
   });
 })();

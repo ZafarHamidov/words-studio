@@ -15,6 +15,7 @@ def build_demo(classroom_dir, output):
     html = (classroom_dir / 'index.html').read_text(encoding='utf-8')
     html = html.replace('Words · Your classroom', 'Words · Interactive design demo')
     html = html.replace('<script src="./config.js" defer></script><script src="./supabase.js" defer></script>', '<script src="./demo.js" defer></script>')
+    html = html.replace('Learn the Academic Word List together. Private teacher and student accounts with shared classroom progress.', 'Explore Words with a fictional classroom. Try student and teacher views, practice, assignments, and reports without an account.')
     html = html.replace('<body>', '<body class="demo-mode">')
     html = html.replace('</head>', '<link rel="stylesheet" href="./demo.css"></head>')
     (output / 'index.html').write_text(html, encoding='utf-8')

@@ -123,3 +123,32 @@ test('session lengths, single-word practice, data help, and mobile navigation wo
   await noOverflow(page);
   await page.screenshot({path:'output/design/demo-reports-mobile.png',fullPage:true});
 });
+
+test('a new demo class can be created, joined, and receive student practice',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#class-add').click();
+  await page.locator('#class-form input[name=name]').fill('Conversation club');
+  await page.locator('#class-form input[name=goal]').fill('20');
+  await page.locator('button[form=class-form]').click();
+  await expect(page.locator('#breadcrumb-class')).toHaveText('Conversation club');
+  await page.locator('[data-action=invite]').first().click();
+  const code=(await page.locator('.join-code').innerText()).trim();
+  await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await role(page,'student');
+  await page.locator('#class-add').click();
+  await page.locator('#class-form input[name=code]').fill('INVALID');
+  await page.locator('button[form=class-form]').click();
+  await expect(page.locator('#class-form [data-error]')).toBeVisible();
+  await page.locator('#class-form input[name=code]').fill(code);
+  await page.locator('button[form=class-form]').click();
+  await expect(page.locator('#breadcrumb-class')).toHaveText('Conversation club');
+  await expect(page.locator('.metric-number').first()).toHaveText('0 / 570');
+  await page.locator('[data-action=practice]').first().click();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('2');
+  await expect(page.locator('.practice-counter')).toHaveText('2 / 5');
+  await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await role(page,'teacher');
+  await expect(page.locator('#breadcrumb-class')).toHaveText('Conversation club');
+  await expect(page.locator('tr[data-student="demo-student"]')).toContainText('1 word in practice');
+});

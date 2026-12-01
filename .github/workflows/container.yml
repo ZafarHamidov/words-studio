@@ -35,6 +35,10 @@ jobs:
           assert b'Your classroom' in get('/classroom/').read()
           assert len(json.load(get('/classroom/academic_words.json'))) == 570
           assert len(get('/classroom/supabase.js').read()) > 10000
+          demo = get('/demo/').read()
+          assert b'demo.js' in demo and b'supabase.js' not in demo and b'config.js' not in demo
+          assert b'words-interactive-demo-v1' in get('/demo/demo.js').read()
+          assert len(json.load(get('/demo/academic_words.json'))) == 570
           for path in ('/words.db', '/.env', '/supabase/', '/classroom_server.py'):
               try:
                   get(path)
