@@ -35,6 +35,15 @@ test('teacher roster, reports and demo controls are accessible',async({page})=>{
   await audit(page,'teacher-overview');
   await page.locator('#navigation [data-go=reports]').click();
   await audit(page,'teacher-reports');
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.locator('[data-action=new-assignment]').click();
+  await page.locator('#assignment-form input[name=title]').fill('Class reading');
+  await page.locator('#assignment-form textarea[name=instructions]').fill('Use five words in a paragraph about your reading.');
+  await audit(page,'assignment-instructions-form');
+  await page.locator('button[form=assignment-form]').click();
+  await page.locator('.assignment-card').filter({hasText:'Class reading'}).getByRole('button',{name:'View words',exact:true}).click();
+  await audit(page,'assignment-instructions-detail');
+  await page.keyboard.press('Escape');
   await page.locator('[data-demo-reset]').click();
   await audit(page,'demo-reset');
 });

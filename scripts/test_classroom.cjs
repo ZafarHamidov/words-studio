@@ -48,6 +48,7 @@ async function practice(page,explicitAssignment=false) {
     await teacher.locator('#assignment-form input[name=title]').fill('Browser practice');
     await teacher.locator('#assignment-form input[name=start]').fill('6');
     await teacher.locator('#assignment-form input[name=count]').fill('5');
+    await teacher.locator('#assignment-form textarea[name=instructions]').fill('Write five sentences.\nBring them to class.');
     await teacher.locator('button[form=assignment-form]').click();
     await teacher.locator('#dialog').waitFor({state:'hidden'});
     await teacher.getByRole('heading',{name:'Browser practice',exact:true}).first().waitFor();
@@ -57,6 +58,14 @@ async function practice(page,explicitAssignment=false) {
     await login(student,'STUDENT');
     assert.equal(await student.locator('[data-go=students]').count(),0);
     assert.equal(await student.locator('[data-action=new-assignment]').count(),0);
+    await student.locator('#navigation [data-go=assignments]').click();
+    await student.locator('.assignment-card').filter({hasText:'Browser practice'}).first().getByRole('button',{name:'View words',exact:true}).click();
+    assert.equal(await student.locator('.assignment-instructions h3').innerText(),'From your teacher');
+    assert.equal(await student.locator('.assignment-instructions p').innerText(),'Write five sentences.\nBring them to class.');
+    await student.locator('.word-chip').first().click();
+    await student.getByRole('button',{name:'Back to assignment',exact:true}).click();
+    await student.keyboard.press('Escape');
+    await student.locator('#navigation [data-go=overview]').click();
     await practice(student);
     await student.reload();
     await student.locator('#workspace').waitFor({state:'visible'});
@@ -115,7 +124,27 @@ async function practice(page,explicitAssignment=false) {
     await other.locator('#refresh-button').click();
     await other.locator('tr[data-student]').waitFor();
     assert.equal(await other.locator('tr[data-student]').count(),1);
+    // Verify a wrong current password never reaches the password update.
+    await joining.locator('#account-button').click();
+    await joining.locator('.account-password summary').click();
+    const changedPassword=env.STUDENT2_PASSWORD+'-changed';
+    await joining.locator('#password-form input[name=current]').fill('wrong-current-password');
+    await joining.locator('#password-form input[name=password]').fill(changedPassword);
+    await joining.locator('#password-form input[name=repeat]').fill(changedPassword);
+    await joining.locator('#password-form [type=submit]').click();
+    await joining.locator('#password-form [data-error]:visible').waitFor();
+    assert.match(await joining.locator('#password-form [data-error]').innerText(),/incorrect/);
+    await joining.locator('#password-form input[name=current]').fill(env.STUDENT2_PASSWORD);
+    await joining.locator('#password-form [type=submit]').click();
+    await joining.locator('#dialog').waitFor({state:'hidden'});
+    await joining.locator('#account-button').click();
+    await joining.locator('.account-password summary').click();
+    await joining.locator('#password-form input[name=current]').fill(changedPassword);
+    await joining.locator('#password-form input[name=password]').fill(env.STUDENT2_PASSWORD);
+    await joining.locator('#password-form input[name=repeat]').fill(env.STUDENT2_PASSWORD);
+    await joining.locator('#password-form [type=submit]').click();
+    await joining.locator('#dialog').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
-    console.log('PASS: real login, teacher class creation, joining errors and success, assignments, two practice sessions, reload persistence, cross-account teacher reporting, mobile deck, and sign-out.');
+    console.log('PASS: real login, teacher class creation, joining errors and success, assignment instructions and navigation, two practice sessions, reload persistence, teacher reporting, mobile deck, current-password verification and changes, and sign-out.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

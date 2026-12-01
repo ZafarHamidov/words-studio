@@ -28,7 +28,7 @@
       }
     });
     const due=new Date();due.setDate(due.getDate()+7);
-    state.assignments=[{id:'demo-assignment',class_id:CLASS,title:'Academic essentials',start_word:81,word_count:35,due_date:day(due),archived:false,created_at:now()}];
+    state.assignments=[{id:'demo-assignment',class_id:CLASS,title:'Academic essentials',instructions:'Practice these words this week.\nChoose five and write a sentence for each. Bring your examples to class.',start_word:81,word_count:35,due_date:day(due),archived:false,created_at:now()}];
     return state;
   }
   let state;
@@ -65,7 +65,7 @@
     result.wordProgress=words(c.id,viewer());
     result.assignments=state.assignments.filter(a=>a.class_id===c.id&&(teacher||!a.archived)).map(a=>{
       const complete=members.filter(m=>words(c.id,m.student_id).filter(w=>w.status==='learned'&&w.word_index>=a.start_word&&w.word_index<a.start_word+a.word_count).length===a.word_count).length;
-      return {id:a.id,title:a.title,start:a.start_word,count:a.word_count,due:a.due_date,archived:a.archived,complete,type:a.archived?'Archived':members.length&&complete===members.length?'Completed':a.due_date<day(Date.now())?'Closed':'Active'};
+      return {id:a.id,title:a.title,instructions:a.instructions||'',start:a.start_word,count:a.word_count,due:a.due_date,archived:a.archived,complete,type:a.archived?'Archived':members.length&&complete===members.length?'Completed':a.due_date<day(Date.now())?'Closed':'Active'};
     }).reverse();
     const reviews=state.reviews.filter(r=>r.class_id===c.id&&(teacher||r.student_id===viewer())),byDay=new Map(),byWord=new Map();
     for(const review of reviews){const d=day(review.reviewed_at);byDay.set(d,(byDay.get(d)||0)+1);const stats=byWord.get(review.word_index)||{attempts:0,again:0};stats.attempts++;if(review.answer==='again')stats.again++;byWord.set(review.word_index,stats);}
@@ -105,6 +105,15 @@
       case 'ws_archive_class':{check(owns(args.p_class_id),'Only the class teacher can archive this class.');const c=state.classes.find(c=>c.id===args.p_class_id);c.archived=args.p_archived;return c;}
       case 'ws_rotate_join_code':{check(owns(args.p_class_id),'Only the teacher can replace this code.');const c=state.classes.find(c=>c.id===args.p_class_id);c.join_code=crypto.randomUUID().slice(0,8).toUpperCase();return c;}
       case 'ws_create_assignment':{check(owns(args.p_class_id),'Only the class teacher can assign words.');const a={id:crypto.randomUUID(),class_id:args.p_class_id,...assignmentFields(args),archived:false,created_at:now()};state.assignments.push(a);return a;}
+      case 'ws_save_assignment':{
+        check(owns(args.p_class_id),'Only the class teacher can save assignments.');
+        const fields=assignmentFields(args),instructions=String(args.p_instructions||'').trim();
+        check(instructions.length<=1200,'Keep assignment instructions within 1,200 characters.');
+        let a=state.assignments.find(a=>a.id===args.p_assignment_id);
+        check(!a||a.class_id===args.p_class_id,'Assignment not found in this class.');
+        if(!a){a={id:args.p_assignment_id||crypto.randomUUID(),class_id:args.p_class_id,archived:false,created_at:now()};state.assignments.push(a);}
+        Object.assign(a,fields,{instructions});return a;
+      }
       case 'ws_update_assignment':{const a=assignment(args);Object.assign(a,assignmentFields(args));return a;}
       case 'ws_archive_assignment':{const a=assignment(args);a.archived=args.p_archived;return a;}
       default:throw Error('This action is not part of the demo.');

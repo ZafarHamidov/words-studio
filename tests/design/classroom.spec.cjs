@@ -37,10 +37,21 @@ async function open(page, role = null, path = '', failReview = false, counts = n
       let state = ${JSON.stringify(state)}, session = ${role ? `{user:{id:${JSON.stringify(role)},email:'fixture@example.com'}}` : 'null'}, callback;
       window.fixtureReviews = [];
       window.fixtureDashboardCalls = 0;
+      window.fixtureAssignmentSaves = [];
+      window.fixturePasswordUpdates = [];
+      window.fixturePasswordChecks = [];
       let failedReview = false;
       window.supabase = {createClient:() => ({
-        auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};}},
+        auth:{getSession:async()=>({data:{session}}),onAuthStateChange:fn=>{callback=fn;},signOut:async()=>{session=null;callback?.('SIGNED_OUT',null);return {error:null};},signInWithPassword:async args=>{window.fixturePasswordChecks.push(args);return {error:args.password==='wrong-current'?{message:'Invalid login credentials'}:null};},updateUser:async args=>{window.fixturePasswordUpdates.push(args);return {error:null};}},
         rpc:async(name,args)=>{
+          if(name==='ws_save_assignment'){
+            window.fixtureAssignmentSaves.push(args);
+            let a=state.assignments.find(a=>a.id===args.p_assignment_id);
+            if(!a){a={id:args.p_assignment_id,archived:false,complete:0,type:'Active'};state.assignments.push(a);}
+            Object.assign(a,{title:args.p_title,start:args.p_start,count:args.p_count,due:args.p_due,instructions:args.p_instructions});
+            if(window.fixtureLoseAssignmentResponse){window.fixtureLoseAssignmentResponse=false;return {data:null,error:{message:'Network connection lost'}};}
+            return {data:structuredClone(a),error:null};
+          }
           if(name==='ws_review'){
             window.fixtureReviews.push(args);
             if(window.fixtureDelayNextReview){window.fixtureDelayNextReview=false;await new Promise(resolve=>window.releaseReview=resolve);}
@@ -139,6 +150,64 @@ test('password changes require matching confirmation before contacting the accou
   await page.locator('#password-form input[name=repeat]').fill('different-password');
   await page.locator('#password-form [type=submit]').click();
   await expect(page.locator('#password-form [data-error]')).toHaveText('The new passwords do not match.');
+  expect(await page.evaluate(()=>window.fixturePasswordUpdates)).toEqual([]);
+  await page.locator('#password-form input[name=repeat]').fill('example-new-password');
+  await page.locator('#password-form input[name=current]').fill('wrong-current');
+  await page.locator('#password-form [type=submit]').click();
+  await expect(page.locator('#password-form [data-error]')).toHaveText('The email or password is incorrect.');
+  expect(await page.evaluate(()=>window.fixturePasswordUpdates)).toEqual([]);
+  await page.locator('#password-form input[name=current]').fill('example-current');
+  await page.locator('#password-form [type=submit]').click();
+  await expect(page.locator('#dialog')).not.toBeVisible();
+  expect(await page.evaluate(()=>window.fixturePasswordUpdates)).toEqual([{password:'example-new-password',current_password:'example-current'}]);
+});
+
+test('assignment retries keep one write ID and display teacher instructions as text',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.locator('[data-action=new-assignment]').click();
+  await page.locator('#assignment-form input[name=title]').fill('Reading follow-up');
+  const instructions='Use five words in sentences.\n<img src=x onerror=alert(1)>';
+  await page.locator('#assignment-form textarea[name=instructions]').fill(instructions);
+  await page.evaluate(()=>window.fixtureLoseAssignmentResponse=true);
+  await page.locator('button[form=assignment-form]').click();
+  await expect(page.locator('#assignment-form [data-error]')).toContainText('connection');
+  await page.locator('button[form=assignment-form]').click();
+  const card=page.locator('.assignment-card').filter({hasText:'Reading follow-up'});
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('.assignment-note-preview')).toContainText('Teacher’s note');
+  const saves=await page.evaluate(()=>window.fixtureAssignmentSaves);
+  expect(saves).toHaveLength(2);expect(saves[0]).toEqual(saves[1]);
+  await card.getByRole('button',{name:'View words',exact:true}).click();
+  await expect(page.locator('.assignment-instructions p')).toHaveText(instructions);
+  await expect(page.locator('.assignment-instructions img')).toHaveCount(0);
+  await page.locator('.word-chip').first().click();
+  await page.getByRole('button',{name:'Back to assignment',exact:true}).click();
+  await expect(page.locator('.assignment-instructions p')).toHaveText(instructions);
+  await page.getByRole('button',{name:'Edit assignment',exact:true}).click();
+  await expect(page.locator('textarea[name=instructions]')).toHaveValue(instructions);
+  await page.setViewportSize({width:390,height:844});
+  await noOverflow(page);
+  await page.screenshot({path:'output/design/assignment-instructions-mobile.png',fullPage:true});
+});
+
+test('archived class details stay readable without offering paused practice',async({page})=>{
+  const state=fixture('student');state.class.archived=true;state.classes[0].archived=true;
+  await open(page,'student','',false,null,state);
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.getByRole('button',{name:'View words',exact:true}).first().click();
+  await expect(page.locator('#dialog')).toContainText('practice is paused');
+  await expect(page.locator('[data-practice-assignment]')).toHaveCount(0);
+  await page.locator('.word-chip').first().click();
+  await expect(page.locator('.word-detail-heading')).toBeVisible();
+  await expect(page.locator('[data-practice-word]')).toHaveCount(0);
+  await page.getByRole('button',{name:'Back to assignment',exact:true}).click();
+  await expect(page.locator('#dialog')).toContainText('practice is paused');
+});
+
+test('account initials preserve Unicode characters and trim names',async({page})=>{
+  await open(page,'student','',false,null,{profile:{id:'student',role:'student',name:'  🎓 Zafar  '}});
+  await expect(page.locator('#account-button .avatar')).toHaveText('🎓Z');
 });
 
 test('email recovery gives honest help while delivery is not configured', async ({ page }) => {

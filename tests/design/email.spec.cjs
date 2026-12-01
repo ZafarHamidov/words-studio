@@ -1,14 +1,15 @@
 const {test,expect}=require('@playwright/test');
 
-async function open(page,{recovery=false,path=''}={}){
+async function open(page,{recovery=false,path='',signedIn=false,claims=null}={}){
   await page.route('**/classroom/config.js',route=>route.fulfill({contentType:'application/javascript',body:"window.WORDS_STUDIO_CONFIG={url:'https://email-fixture.invalid',publishableKey:'fixture',emailDeliveryReady:true};"}));
   await page.route('**/classroom/supabase.js',route=>route.fulfill({contentType:'application/javascript',body:`
     (()=>{
-      let session=${recovery?"{user:{id:'email-test',email:'learner@example.com'}}":'null'};
+      let session=${recovery||signedIn?"{access_token:'fixture-token',user:{id:'email-test',email:'learner@example.com'}}":'null'};
       window.emailCalls=[];
       const capture=(method,args)=>{window.emailCalls.push({method,args});return {data:{},error:null};};
       window.supabase={createClient:()=>({auth:{
         getSession:async()=>({data:{session}}),
+        getClaims:async()=>({data:{claims:${JSON.stringify(claims)}}}),
         onAuthStateChange:fn=>{if(${recovery})fn('PASSWORD_RECOVERY',session);return {data:{}};},
         signUp:async args=>{capture('signup',args);return {data:{session:null},error:null};},
         resend:async args=>capture('resend',args),
@@ -73,4 +74,29 @@ test('expired email links offer a fresh request and remove the failed callback',
   await expect(page.locator('#auth-form [data-error]')).toContainText('expired or invalid');
   await expect(page.getByRole('button',{name:'Send reset link',exact:true})).toBeVisible();
   expect(new URL(page.url()).hash).toBe('');
+});
+
+test('a recovery URL alone cannot turn an ordinary sign-in into the reset form',async({page})=>{
+  await open(page,{signedIn:true,path:'?auth=recovery',claims:{sub:'email-test',amr:[{method:'password',timestamp:Date.now()/1000}]}});
+  await expect(page.getByRole('heading',{name:'A fresh start.',exact:true})).toBeVisible();
+  await expect(page.locator('#auth-form input[name=password]')).toHaveCount(0);
+  await expect(page.locator('.form-message')).toContainText('Open a valid reset link');
+});
+
+test('reloading a recent verified email session keeps the reset form available',async({page})=>{
+  await open(page,{signedIn:true,path:'?auth=recovery',claims:{sub:'email-test',amr:[{method:'otp',timestamp:Date.now()/1000}]}});
+  await expect(page.getByRole('heading',{name:'Choose a new password.',exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'Choose a new password.',exact:true})).toBeVisible();
+});
+
+test('old email sessions and mismatched claims request a fresh recovery link',async({page})=>{
+  for(const claims of [
+    {sub:'email-test',amr:[{method:'otp',timestamp:Date.now()/1000-7200}]},
+    {sub:'someone-else',amr:[{method:'otp',timestamp:Date.now()/1000}]},
+  ]){
+    await open(page,{signedIn:true,path:'?auth=recovery',claims});
+    await expect(page.getByRole('button',{name:'Send reset link',exact:true})).toBeVisible();
+    await page.unroute('**/classroom/supabase.js');
+  }
 });

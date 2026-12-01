@@ -12,7 +12,7 @@
 
   const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name]||paths.book}</svg>`;
 
-  const initials = name => String(name||'Learner').split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();
+  const initials = name => String(name||'Learner').trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase()||'L';
 
   const avatar = student => `<span class="avatar">${esc(initials(student.name))}</span>`;
 
@@ -77,7 +77,7 @@
       dialogOpener=document.activeElement;
       if($('sidebar').classList.contains('open')){mobileNavigation(false,false);dialogOpener=$('mobile-menu');}
     }
-    studentWordDetails=null;delete $('dialog').dataset.studentId;
+    studentWordDetails=null;delete $('dialog').dataset.studentId;delete $('dialog').dataset.assignmentId;
     $('dialog').innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${body}${footer?`<div class="dialog-footer">${footer}</div>`:''}`;
     if(opening)$('dialog').showModal();
     else ($('dialog').querySelector('[autofocus]')||$('dialog').querySelector('.dialog-header button'))?.focus({preventScroll:true});
@@ -90,6 +90,13 @@
   }
 
   const authRedirect = mode => new URL(mode==='recovery'?'./?auth=recovery':'./',location.href).href;
+  async function hasRecentEmailAuthentication(current){
+    if(!current?.access_token||!client.auth.getClaims)return false;
+    try{
+      const {data:verified,error}=await client.auth.getClaims(current.access_token),claims=verified?.claims,now=Date.now()/1000;
+      return !error&&claims?.sub===current.user.id&&Array.isArray(claims.amr)&&claims.amr.some(entry=>entry.method==='otp'&&Number.isFinite(entry.timestamp)&&entry.timestamp<=now+30&&entry.timestamp>=now-3600);
+    }catch{return false;}
+  }
   function showAuth(message=''){
     mobileNavigation(false,false);generation++;data=null;session=null;practice=null;studyNeedsRefresh=false;wordFilter='all';wordSearch='';wordLimit=18;assignmentArchived=false;assignmentFilter='all';search='';filter='all';rosterSort='name';page=1;preferredSessionSize=null;preferredPracticeMode=null;$('dialog').close();$('main').innerHTML='';$('workspace').hidden=true;$('auth-screen').hidden=false;
     $('main').inert=false;$('main').removeAttribute('aria-busy');$('class-select').disabled=false;
@@ -268,7 +275,7 @@
       :`<div class="assignment-tabs tab-group" aria-label="Filter assignments">${[['all','All assignments'],['pending','To learn'],['completed','Completed']].map(([value,label])=>`<button class="filter-tab ${assignmentFilter===value?'selected':''}" data-assignment-filter="${value}" aria-pressed="${assignmentFilter===value}">${label}<span class="number">${current.filter(a=>value==='all'||(value==='completed')===(a.type==='Completed')).length}</span></button>`).join('')}</div>`;
     return `${heading(teacher()?'Small goals. Steady progress.':'Your class assignments','Every assignment uses the same 570-word Academic Word List.',teacher()?'<button class="button primary" data-action="new-assignment">New assignment</button>':'')}${tabs}<div class="assignment-list">${list.map(a=>{
       const done=teacher()?a.complete:assignmentLearned(a),total=teacher()?data.students.length:a.count;
-      return `<article class="panel assignment-card"><div class="book-cover">${icon('book')}</div><div class="assignment-summary">${assignmentBadge(a)}<h2>${esc(a.title)}</h2><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p></div><div class="assignment-completion"><p>${done} of ${total} ${teacher()?'completed':'words learned'}</p><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} progress" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${Math.max(1,total)}"><span style="width:${total?Math.min(100,done/total*100):0}%"></span></div></div><button class="button" data-assignment="${a.id}">View words</button></article>`;
+      return `<article class="panel assignment-card"><div class="book-cover">${icon('book')}</div><div class="assignment-summary">${assignmentBadge(a)}<h2>${esc(a.title)}</h2><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p>${a.instructions?`<p class="assignment-note-preview"><span>Teacher’s note</span> ${esc(a.instructions)}</p>`:''}</div><div class="assignment-completion"><p>${done} of ${total} ${teacher()?'completed':'words learned'}</p><div class="progress-track" role="progressbar" aria-label="${esc(a.title)} progress" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${Math.max(1,total)}"><span style="width:${total?Math.min(100,done/total*100):0}%"></span></div></div><button class="button" data-assignment="${a.id}">View words</button></article>`;
     }).join('')||empty(assignmentArchived?'No archived assignments.':!teacher()&&current.length?'No assignments in this view.':'A shared goal starts here.',teacher()?'Create an assignment or restore one from the archive.':current.length?'Choose another filter to see the rest of your assignments.':'Your teacher’s assignments will appear here.')}</div>`;
   }
 
@@ -335,10 +342,16 @@
 
   function assignmentForm(id){
     const a=data.assignments.find(a=>a.id===id);
-    dialog(a?'Edit assignment':'Set a small, achievable goal',`<form class="dialog-body" id="assignment-form" data-assignment-id="${a?.id||''}"><label class="dialog-field">Assignment name<input name="title" maxlength="80" value="${esc(a?.title||'')}" required></label><div class="dialog-row"><label class="dialog-field">Starting word<input name="start" type="number" min="1" max="570" value="${a?.start||1}" required></label><label class="dialog-field">Number of words<input name="count" type="number" min="1" max="570" value="${a?.count||35}" required></label></div><label class="dialog-field">Due date<input name="due" type="date" value="${a?.due||nextWeek()}" required></label><div class="assignment-preview" id="assignment-preview" role="status"></div><p class="info-note">Editing an assignment keeps students’ existing word progress.</p><p class="form-error" role="alert" data-error hidden></p></form>`,`<button class="button" data-action="close">Cancel</button><button class="button primary" type="submit" form="assignment-form">${a?'Save assignment':'Create assignment'}</button>`);assignmentPreview();
+    dialog(a?'Edit assignment':'Set a small, achievable goal',`<form class="dialog-body" id="assignment-form" data-assignment-id="${a?.id||''}" data-write-id="${a?.id||crypto.randomUUID()}" data-class-id="${data.class.id}"><label class="dialog-field">Assignment name<input name="title" maxlength="80" value="${esc(a?.title||'')}" required></label><div class="dialog-row"><label class="dialog-field">Starting word<input name="start" type="number" min="1" max="570" value="${a?.start||1}" required></label><label class="dialog-field">Number of words<input name="count" type="number" min="1" max="570" value="${a?.count||35}" required></label></div><label class="dialog-field">Due date<input name="due" type="date" value="${a?.due||nextWeek()}" required></label><label class="dialog-field">Instructions (optional)<textarea name="instructions" rows="3" maxlength="1200" placeholder="For example: Use five of these words in sentences about your reading.">${esc(a?.instructions||'')}</textarea><small>Give students a clear task or focus. Up to 1,200 characters.</small></label><div class="assignment-preview" id="assignment-preview" role="status"></div><p class="info-note">Editing an assignment keeps students’ existing word progress.</p><p class="form-error" role="alert" data-error hidden></p></form>`,`<button class="button" data-action="close">Cancel</button><button class="button primary" type="submit" form="assignment-form">${a?'Save assignment':'Create assignment'}</button>`);assignmentPreview();
   }
 
-  function showAssignment(id){const a=data.assignments.find(a=>a.id===id);if(!a)return;dialog(a.title,`<div class="dialog-body"><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p><div class="trouble-words" style="padding:20px 0">${deck.slice(a.start-1,a.start+a.count-1).map((w,i)=>`<button class="word-chip" data-word="${a.start+i}">${esc(w.word)}</button>`).join('')}</div>${teacher()?'<p class="info-note">Archive an assignment to remove it from students’ lists. You can restore it later; practice records stay saved.</p>':''}</div>`,teacher()?`<button class="button" data-edit-assignment="${a.id}">Edit assignment</button><button class="button" data-archive-assignment="${a.id}" data-archived="${!a.archived}">${a.archived?'Restore assignment':'Archive assignment'}</button><button class="button primary" data-action="close">Done</button>`:`<button class="button primary" data-practice-assignment="${a.id}">Practice words</button>`);}
+  function showAssignment(id){
+    const a=data.assignments.find(a=>a.id===id);if(!a)return;
+    const instructions=a.instructions?`<section class="assignment-instructions"><h3>${teacher()?'Instructions':'From your teacher'}</h3><p>${esc(a.instructions)}</p></section>`:'';
+    const paused=!teacher()&&data.class.archived;
+    const controls=teacher()?`<button class="button" data-edit-assignment="${a.id}">Edit assignment</button><button class="button" data-archive-assignment="${a.id}" data-archived="${!a.archived}">${a.archived?'Restore assignment':'Archive assignment'}</button><button class="button primary" data-action="close">Done</button>`:paused?'<button class="button primary" data-action="close">Done</button>':`<button class="button primary" data-practice-assignment="${a.id}">Practice words</button>`;
+    dialog(a.title,`<div class="dialog-body"><p>Words ${a.start}&ndash;${a.start+a.count-1} &middot; Due ${fmt(a.due)}</p>${instructions}${paused?'<p class="info-note">This class is archived. You can read the words and your saved progress; practice is paused.</p>':''}<div class="trouble-words" style="padding:20px 0">${deck.slice(a.start-1,a.start+a.count-1).map((w,i)=>`<button class="word-chip" data-word="${a.start+i}">${esc(w.word)}</button>`).join('')}</div>${teacher()?'<p class="info-note">Archive an assignment to remove it from students’ lists. You can restore it later; practice records stay saved.</p>':''}</div>`,controls);$('dialog').dataset.assignmentId=id;
+  }
 
 
   const sourceURL = value => {try{const url=new URL(value);return url.protocol==='https:'?url.href:'https://dictionaryapi.dev/';}catch{return 'https://dictionaryapi.dev/';}};
@@ -364,7 +377,7 @@
     const word=deck[index-1];if(!word)return;
     speechSynthesis.cancel();const speech=new SpeechSynthesisUtterance(word.word);speech.lang='en-GB';speech.rate=.85;speech.onerror=event=>{if(!['interrupted','canceled'].includes(event.error))toast('Audio could not play. Please try again.');};speechSynthesis.speak(speech);
   }
-  function showWord(index){const learnerId=$('dialog').dataset.studentId;const learner=data.students.find(s=>s.id===learnerId);const word=deck[index-1];if(!word)return;dialog('Academic Word List',`<div class="dialog-body word-detail"><span class="badge blue">Word ${index} of 570</span><h3 class="word-detail-heading">${esc(word.word)}</h3><div class="word-pronunciation"><p class="phonetic">${esc(word.phonetic||'')}</p>${listenButton(index)}</div><p class="word-definition">${esc(word.hint)}</p>${exampleBlock(word)}${dictionarySources(word)}</div>`,`${learner&&teacher()?`<button class="button" data-student="${learner.id}">Back to ${esc(learner.name.split(' ')[0])}</button>`:''}${!teacher()?`<button class="button primary" data-practice-word="${index}">Practice this word</button>`:''}<button class="button" data-action="close">Done</button>`);}
+  function showWord(index){const assignmentId=$('dialog').dataset.assignmentId;const learnerId=$('dialog').dataset.studentId;const learner=data.students.find(s=>s.id===learnerId);const word=deck[index-1];if(!word)return;dialog('Academic Word List',`<div class="dialog-body word-detail"><span class="badge blue">Word ${index} of 570</span><h3 class="word-detail-heading">${esc(word.word)}</h3><div class="word-pronunciation"><p class="phonetic">${esc(word.phonetic||'')}</p>${listenButton(index)}</div><p class="word-definition">${esc(word.hint)}</p>${exampleBlock(word)}${dictionarySources(word)}</div>`,`${learner&&teacher()?`<button class="button" data-student="${learner.id}">Back to ${esc(learner.name.split(' ')[0])}</button>`:''}${assignmentId?`<button class="button" data-assignment="${assignmentId}">Back to assignment</button>`:''}${!teacher()&&!data.class?.archived?`<button class="button primary" data-practice-word="${index}">Practice this word</button>`:''}<button class="button" data-action="close">Done</button>`);}
 
   async function showStudent(id){
     const s=data.students.find(s=>s.id===id);if(!s)return;
@@ -496,7 +509,7 @@
     const start=Number(form.elements.start.value),count=Number(form.elements.count.value);
     if(!Number.isInteger(start)||!Number.isInteger(count)||start<1||count<1||start+count-1>570){preview.innerHTML='<strong>Choose a range within words 1–570.</strong>';return;}
     const selected=deck.slice(start-1,start+count-1);
-    preview.innerHTML=`<strong>${count} words · ${esc(selected[0].word)} to ${esc(selected.at(-1).word)}</strong><div class="preview-word-list">${selected.map(w=>`<span>${esc(w.word)}</span>`).join('')}</div>`;
+    preview.innerHTML=`<strong>${count} words · ${esc(selected[0].word)} to ${esc(selected.at(-1).word)}</strong><div class="preview-word-list" tabindex="0" role="region" aria-label="Selected word preview">${selected.map(w=>`<span>${esc(w.word)}</span>`).join('')}</div>`;
   }
   function studentWords(){
     if(!studentWordDetails||$('dialog').dataset.studentId!==studentWordDetails.id)return;
@@ -681,13 +694,13 @@
     if(form.id==='delete-account-form')await busy(form,()=>submitAccountDeletion(fields));
     if(form.id==='onboarding-form'||form.id==='class-form')await busy(form,async()=>{const existing=form.dataset.existing==='true';const result=teacher()?await rpc(existing?'ws_update_class':'ws_create_class',{...(existing?{p_class_id:data.class.id}:{}),p_name:String(fields.get('name')).trim(),p_goal:Number(fields.get('goal'))}):await rpc('ws_join_class',{p_code:String(fields.get('code'))});closeDialog();view='overview';await openWorkspace(result.id);});
 
-    if(form.id==='assignment-form')await busy(form,async()=>{const start=Number(fields.get('start')),count=Number(fields.get('count'));if(start+count-1>570)throw Error('This range goes beyond word 570.');await rpc(form.dataset.assignmentId?'ws_update_assignment':'ws_create_assignment',{...(form.dataset.assignmentId?{p_assignment_id:form.dataset.assignmentId}:{p_class_id:data.class.id}),p_title:String(fields.get('title')).trim(),p_start:start,p_count:count,p_due:fields.get('due')});closeDialog();view='assignments';await reloadWorkspace();});
+    if(form.id==='assignment-form')await busy(form,async()=>{const start=Number(fields.get('start')),count=Number(fields.get('count'));if(start+count-1>570)throw Error('This range goes beyond word 570.');await rpc('ws_save_assignment',{p_assignment_id:form.dataset.writeId,p_class_id:form.dataset.classId,p_title:String(fields.get('title')).trim(),p_start:start,p_count:count,p_due:fields.get('due'),p_instructions:String(fields.get('instructions')||'').trim()});closeDialog();view='assignments';await reloadWorkspace();});
 
     if(form.id==='study-options-form')await busy(form,async()=>{const size=Number(fields.get('size')),focus=String(fields.get('focus'));if(![5,10,20].includes(size)||!['mixed','due','new'].includes(focus))throw Error('Choose a practice focus and a 5, 10, or 20-word session.');preferredSessionSize=size;preferredPracticeMode=focus;try{localStorage.setItem('words-session-size-'+session.user.id,String(size));localStorage.setItem('words-practice-mode-'+session.user.id,focus);}catch{}closeDialog();render();toast('Practice options updated');});
     if(form.id==='profile-form')await busy(form,async()=>{const name=String(fields.get('name')).trim();if(!name)throw Error('Enter a name to save.');await rpc('ws_update_profile',{p_name:name});await reloadWorkspace();closeDialog();toast('Name updated');});
     if(form.id==='archive-class-form')await busy(form,async()=>{const archived=!data.class.archived;await rpc('ws_archive_class',{p_class_id:data.class.id,p_archived:archived});closeDialog();await reloadWorkspace();toast(archived?'Class archived. Progress preserved.':'Class restored');});
     if(form.id==='rotate-code-form')await busy(form,async()=>{await rpc('ws_rotate_join_code',{p_class_id:data.class.id});await reloadWorkspace();invite();});
-    if(form.id==='password-form')await busy(form,async()=>{if(fields.get('password')!==fields.get('repeat'))throw Error('The new passwords do not match.');const login=await client.auth.signInWithPassword({email:session.user.email,password:String(fields.get('current'))});if(login.error)throw login.error;const updated=await client.auth.updateUser({password:String(fields.get('password'))});if(updated.error)throw updated.error;closeDialog();toast('Password updated');});
+    if(form.id==='password-form')await busy(form,async()=>{if(fields.get('password')!==fields.get('repeat'))throw Error('The new passwords do not match.');const login=await client.auth.signInWithPassword({email:session.user.email,password:String(fields.get('current'))});if(login.error)throw login.error;const updated=await client.auth.updateUser({password:String(fields.get('password')),current_password:String(fields.get('current'))});if(updated.error)throw updated.error;closeDialog();toast('Password updated');});
 
   });
 
@@ -741,7 +754,7 @@
       const response=await fetch('./academic_words.json');if(!response.ok)throw Error('The word deck could not load. Refresh to try again.');deck=await response.json();if(deck.length!==570)throw Error('The word deck is incomplete.');
       const current=(await client.auth.getSession()).data.session;initialized=true;
       if(linkError){history.replaceState(null,'',new URL('./',location.href));authMode='forgot';showAuth();authError('This email link is expired or invalid. '+(config.emailDeliveryReady?'Request a new link below.':'Email recovery is not available yet. Ask your teacher for help signing in.'));}
-      else if(recoveryRequested||recoveryEvent){recoveryReady=!!current;authMode=current?'reset':'forgot';showAuth(current?'':'Open a valid reset link from your email, or request a new one.');}
+      else if(recoveryRequested||recoveryEvent){recoveryReady=!!current&&(recoveryEvent||await hasRecentEmailAuthentication(current));authMode=recoveryReady?'reset':'forgot';showAuth(recoveryReady?'':'Open a valid reset link from your email, or request a new one.');}
       else{view=location.hash.slice(1)||'overview';if(current)await openWorkspace();else showAuth();}
     }catch(error){showAuth();authError(errorText(error));if(!client||deck.length!==570){$('auth-form').querySelector('[type=submit]')?.setAttribute('disabled','');const retry=document.createElement('button');retry.type='button';retry.className='button primary full-button';retry.dataset.action='reload';retry.textContent='Try opening Words again';$('auth-form').append(retry);}}
 

@@ -24,6 +24,12 @@ and export a class report. Archiving assignments preserves practice records.
 The roster supports name, progress, weekly-practice, and last-practice sorting,
 plus sorting by due reviews and a Not started filter. Individual student details include assignment progress
 and searchable practiced words. Assignment forms preview their selected words.
+Teachers can add plain-text instructions of up to 1,200 characters. Students see
+a note preview on each assignment and the full instructions when opening its words.
+Opening a definition from an assignment provides a return button to its instructions.
+Assignment creation and edits share one owner-checked database function; each
+form keeps a stable write ID so a lost response can be retried without duplicates.
+Older assignment-editing clients preserve these instructions.
 **Class settings → Archive class** pauses new joins and reviews while retaining
 read access to the history. The teacher can restore the class and its existing code.
 Students can filter the deck by Not started, In practice, Learned, or Due for
@@ -84,6 +90,10 @@ sends a reset link that opens matching new-password fields. Existing confirmed
 accounts keep their access and classroom progress. Signed-in users can also
 change their password from their account panel. Teacher/student roles are fixed
 at signup.
+The recovery callback requires an Auth recovery event or a recent email-authenticated
+session verified by the SDK. A normal password session plus the callback URL alone
+shows the reset-link request form. Reloading a recent verified email session keeps
+the new-password form available.
 
 Supabase Auth has `mailer_autoconfirm=false`, and the public classroom config has
 `emailDeliveryReady=true`. The active confirmation/recovery templates are

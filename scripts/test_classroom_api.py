@@ -197,9 +197,28 @@ def main():
     overdue_state = next(item for item in call('student', 'ws_dashboard', forbidden)['assignments'] if item['id']==overdue['id'])
     assert overdue_state['type']=='Closed' and overdue_state['complete']==0
     call('teacher', 'ws_archive_assignment', {'p_assignment_id':overdue['id'],'p_archived':True})
+    # One stable ID makes a retry safe even if the first response was lost.
+    write = {**assignment, 'p_assignment_id':str(uuid.uuid4()), 'p_title':'Teacher guidance', 'p_instructions':'Write five sentences.\nBring them to class.'}
+    call(None, 'ws_save_assignment', write, expected=401)
+    call('student', 'ws_save_assignment', write, expected=403)
+    call('teacher2', 'ws_save_assignment', write, expected=403)
+    saved=call('teacher', 'ws_save_assignment', write)
+    assert call('teacher', 'ws_save_assignment', write)['id']==saved['id']
+    notes=call('student', 'ws_dashboard', forbidden)['assignments']
+    assert len([a for a in notes if a['id']==saved['id']])==1
+    assert next(a for a in notes if a['id']==saved['id'])['instructions']==write['p_instructions']
+    call('teacher', 'ws_save_assignment', {**write,'p_instructions':'x'*1201}, expected=400)
+    call('teacher', 'ws_save_assignment', {**write,'p_start':570,'p_count':2}, expected=400)
+    legacy={key:value for key,value in write.items() if key not in ('p_class_id','p_instructions')}
+    assert call('teacher','ws_update_assignment',legacy)['instructions']==write['p_instructions']
+    call('teacher','ws_archive_assignment',{'p_assignment_id':saved['id'],'p_archived':True})
+    assert call('teacher','ws_save_assignment',write)['archived'] is True
+    second_class=call('teacher','ws_create_class',{'p_name':'Assignment isolation','p_goal':35})
+    call('teacher','ws_save_assignment',{**write,'p_class_id':second_class['id']},expected=403)
+    call('teacher','ws_archive_class',{'p_class_id':second_class['id'],'p_archived':True})
     with private.open('a', encoding='utf-8') as output:
         output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
-    print('PASS: fixture login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')
+    print('PASS: fixture login, class and assignment archives, scoped daily summaries, profile updates, private word details, completion, cross-user RLS, idempotent reviews and assignments, teacher instructions, and legacy compatibility.')
 
 
 if __name__ == '__main__':

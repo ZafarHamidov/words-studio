@@ -666,6 +666,11 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 @media(max-width:720px){.practice-readiness{gap:7px}.practice-readiness button{font-size:.8125rem;padding:7px 10px}.review-return{padding:23px}.caught-up .review-return{display:flex}.assignment-card .assignment-completion{display:block;grid-column:1/-1;min-width:0;width:100%}.assignment-completion .progress-track{max-width:none}}
 .pagination[hidden]{display:none}.page-gap{align-self:center;color:#64725c;padding:0 3px}.empty-table .text-link{margin-left:8px}
 .account-data{border-top:1px solid #dfe6d3;padding-top:22px;margin-top:25px}.account-data h3{font-size:1.2rem;margin-bottom:9px}.account-data p{font-size:1rem;line-height:1.7;color:#64725c;margin-bottom:16px}
+.dialog-field textarea{display:block;width:100%;min-height:110px;resize:vertical;border:1px solid #aebaa3;border-radius:8px;background:#fffef9;color:#263e32;font:inherit;line-height:1.6;padding:11px 13px}
+.dialog-field textarea:focus{outline:2px solid #49683c;outline-offset:2px}.dialog-field small{font-weight:400;font-size:.875rem;line-height:1.6;color:#5e6d55}
+.assignment-instructions{margin:21px 0 4px;padding:18px 20px;border:1px solid #ced8bd;border-radius:12px;background:#f1f5e8;overflow-wrap:anywhere}.assignment-instructions h3{font-size:1rem;margin:0 0 8px;color:#36552f}.assignment-instructions p{margin:0;white-space:pre-wrap;line-height:1.7;color:#31432d}
+.assignment-summary .assignment-note-preview{margin:11px 0 0;color:#526343;font-size:.875rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.assignment-note-preview span{font-weight:600;color:#36552f}
+.preview-word-list:focus-visible{outline:2px solid #49683c;outline-offset:3px;border-radius:4px}
 @media(min-width:721px) and (max-width:960px){
   .sidebar{width:235px;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s;box-shadow:none}
   .sidebar.open{transform:translateX(0);visibility:visible;box-shadow:10px 0 50px #20213c20}
