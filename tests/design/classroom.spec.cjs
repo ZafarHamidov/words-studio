@@ -70,6 +70,23 @@ test('deck loading failures and expired recovery links show useful errors withou
   expect(errors).toEqual([]);
 });
 
+test('dictionary examples retain the meaning and part of speech supplied by their source',async({page})=>{
+  await open(page,'student');
+  await page.locator('#navigation [data-go=deck]').click();
+  for(const name of ['abstract','commission']){
+    await page.locator('#word-search').fill(name);
+    const word=deck.find(w=>w.word===name),index=deck.indexOf(word)+1;
+    await page.locator(`[data-word="${index}"]`).click();
+    const sentence=await page.locator('.example-sentence').innerText();
+    const use=word.definition_data.meanings.flatMap(m=>m.definitions.map(d=>({...d,pos:m.partOfSpeech}))).find(d=>d.example===sentence);
+    expect(use).toBeTruthy();
+    await expect(page.locator('.example-meaning')).toHaveText(use.definition);
+    await expect(page.locator('.dictionary-use>.eyebrow')).toContainText(use.pos);
+    await expect(page.locator('.dictionary-sources a').first()).toHaveAttribute('href',word.definition_data.source_urls?.[0]||word.dictionary_url);
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('sign-in and signup keep clear controls and Student default at every size', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();

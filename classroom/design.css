@@ -562,11 +562,18 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 .quiz-feedback { background:#f0f4e7; border-radius:12px; padding:18px; margin:20px 0 12px; color:#31573b; font-size:.9375rem; line-height:1.7; }
 .quiz-feedback p { margin-top:7px; }
 .quiz-feedback .example-sentence { font-size:.9375rem; margin-bottom:0; }
+.dictionary-use { text-align:left; margin:23px 0 0; border-top:1px solid #dfe6d3; padding-top:21px; }
+.dictionary-use>.eyebrow { color:#4e6744; font-size:.75rem; letter-spacing:1px; }
+.example-meaning { color:#49623f; font-size:.875rem; line-height:1.75; margin-top:10px; }
+.dictionary-use .example-sentence { margin:13px 0 0; font-size:1rem; }
+.dictionary-sources { display:flex; flex-wrap:wrap; gap:18px; margin-top:22px; }
 .practice-meta .eyebrow { color:#526d44; }
 .practice-counter,.phonetic,.practice-answer>.eyebrow { color:#4f6845; font-size:.8125rem; }
 .status.inactive { color:#525747; }
 .study-shortcuts { color:#52654a; }
 .dialog-field { font-size:.875rem; }
+.dialog-footer .practice-buttons { width:100%; margin:0; display:flex; gap:12px; justify-content:center; }
+.dialog-footer .practice-buttons .button { flex:1; white-space:normal; }
 .dialog-field input,.dialog-field select { font-size:1rem; min-height:46px; }
 .auth-story-demo { font-size:.875rem; }
 .auth-note { color:#52654b!important; font-size:.875rem!important; }
