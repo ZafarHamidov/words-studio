@@ -25,7 +25,7 @@
 
   let client,session=null,data=null,deck=[],view='overview',filter='all',search='',page=1,wordSearch='',wordLimit=18,practice=null,generation=0,authMode='login',pendingEmail='',recoveryReady=false;
 
-  let toastTimer,wordFilter='all',assignmentArchived=false,preferredSessionSize=null,rosterSort='name',studentWordDetails=null,dialogOpener=null;
+  let toastTimer,wordFilter='all',assignmentArchived=false,preferredSessionSize=null,rosterSort='name',studentWordDetails=null,dialogOpener=null,deletingAccount=false;
 
   const isDemo = () => window.WORDS_STUDIO_CONFIG?.demo===true;
   const teacher = () => data?.profile.role==='teacher';
@@ -450,11 +450,40 @@
   function account(){
     const passwordForm=isDemo()?'<p class="demo-account-note">This is a fictional demo account. No real email address or password is needed.</p>'
       : `<details class="account-password"><summary>Change password</summary><form id="password-form">${passwordControl('current','Current password','current-password')}${passwordControl('password','New password','new-password',10)}${passwordControl('repeat','Confirm new password','new-password')}<p class="form-error" role="alert" data-error hidden></p><button class="button" type="submit">Change password</button></form></details>`;
-    dialog('Your account',`<div class="dialog-body"><p class="info-note">${esc(session.user.email)} &middot; ${teacher()?'Teacher':'Student'}</p><form id="profile-form"><label class="dialog-field">Your name<input name="name" autocomplete="name" maxlength="80" value="${esc(data.profile.name)}" required></label><p class="form-error" role="alert" data-error hidden></p><button class="button" type="submit">Save name</button></form>${passwordForm}</div>`,`${teacher()&&data.class?'<button class="button" data-action="settings">Class settings</button>':''}<button class="button" data-action="help">How Words works</button><button class="button primary" data-action="close">Done</button>`);
+    const deletion=isDemo()?'':`<section class="account-deletion" aria-labelledby="account-delete-title"><h3 id="account-delete-title">Delete account</h3><p>Permanently remove your account and saved learning data.</p><button class="button danger-outline" data-action="delete-account">Delete account</button></section>`;
+    dialog('Your account',`<div class="dialog-body"><p class="info-note">${esc(session.user.email)} &middot; ${teacher()?'Teacher':'Student'}</p><form id="profile-form"><label class="dialog-field">Your name<input name="name" autocomplete="name" maxlength="80" value="${esc(data.profile.name)}" required></label><p class="form-error" role="alert" data-error hidden></p><button class="button" type="submit">Save name</button></form>${passwordForm}${deletion}</div>`,`${teacher()&&data.class?'<button class="button" data-action="settings">Class settings</button>':''}<button class="button" data-action="help">How Words works</button><button class="button primary" data-action="close">Done</button>`);
+  }
+  function deleteAccount(){
+    if(isDemo())return;
+    dialog('Delete your account?',`<div class="dialog-body"><p>This permanently deletes <strong>${esc(session.user.email)}</strong>, your profile, class memberships, and all your practice history.</p>${teacher()?'<p class="deletion-warning">Every class you own will also be deleted, including its assignments and all students’ progress in those classes. Your students’ accounts and their other classes will remain.</p>':''}<p id="delete-account-warning">This cannot be undone. ${teacher()?'You can keep your account and download class reports first.':'Your teacher will no longer see your learning records.'}</p><form id="delete-account-form" aria-describedby="delete-account-warning">${passwordControl('current','Current password','current-password')}<label class="dialog-field">Type DELETE to confirm<input name="confirmation" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label><p class="form-error" role="alert" data-error hidden></p></form></div>`,`<button class="button" data-action="account" autofocus>Keep my account</button><button class="button danger" type="submit" form="delete-account-form">Delete my account</button>`);
+    $('dialog').querySelector('[data-action="account"]').focus();
+  }
+  async function submitAccountDeletion(fields){
+    if(isDemo())throw Error('Real accounts cannot be deleted from the demo.');
+    if(fields.get('confirmation')!=='DELETE')throw Error('Type DELETE exactly to confirm.');
+    const user=session.user,form=$('delete-account-form'),config=window.WORDS_STUDIO_CONFIG,button=$('dialog').querySelector('[form="delete-account-form"]');
+    // Keep this password check bound to the displayed account even if another
+    // tab changes the main browser session while the request is in flight.
+    const check=window.supabase.createClient(config.url,config.publishableKey,{auth:{storageKey:'words-account-deletion-check',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    deletingAccount=true;button.textContent='Deleting…';$('dialog').querySelectorAll('button,input').forEach(control=>control.disabled=true);
+    try{
+      const login=await check.auth.signInWithPassword({email:user.email,password:String(fields.get('current'))});
+      if(login.error)throw login.error;
+      if(login.data.user?.id!==user.id)throw Error('Your account changed. Sign in again before deleting it.');
+      const result=await check.rpc('ws_delete_account',{p_confirmation:'DELETE'});if(result.error)throw result.error;
+      // The account is gone even if the network drops during sign-out.
+      try{await client.auth.signOut({scope:'local'});}catch{}
+      try{localStorage.removeItem('words-studio-classroom-auth');localStorage.removeItem('words-studio-classroom-auth-code-verifier');localStorage.removeItem('ws-active-class-'+user.id);localStorage.removeItem('words-session-size-'+user.id);sessionStorage.removeItem('ws-pending-join');}catch{}
+      closeDialog();pendingEmail='';recoveryReady=false;authMode='login';
+      history.replaceState(null,'',new URL('./',location.href));
+      showAuth('Your account and saved learning data have been deleted.');
+    }finally{
+      deletingAccount=false;button.textContent='Delete my account';form.elements.current.value='';$('dialog').querySelectorAll('button,input').forEach(control=>control.disabled=false);
+    }
   }
   function help(){dialog('A little stronger every day',`<div class="dialog-body help-copy">${teacher()?'<h3>Bring your class together</h3><p>Create a class and share its joining link or code. Students sign up as Student and join your class.</p><h3>Set a manageable goal</h3><p>Choose an assignment from words 1–570. You can edit or archive it later without removing practice records.</p><h3>Follow real progress</h3><p>Open a student’s row to see their practiced words, or export a class report. Filter for students who have not started, or sort by name, weekly practice, and progress. Archive a finished class in Class settings to pause joining and practice without deleting records. The dashboard refreshes every 20 seconds.</p>':'<h3>Join your class</h3><p>Use your teacher’s joining link or code. If you have more than one class, choose the class in the menu.</p><h3>Practice a few words</h3><p>Try to remember the meaning, reveal it, then choose Remembered or Review again. Two successful recalls move a word to Learned.</p><h3>Try a meaning quiz</h3><p>Choose the matching definition from four choices. Read the feedback, then save and continue. Correct choices count as remembered; other choices become words to revisit.</p><h3>Keep your habit</h3><p>Use the Word deck filters to find words in practice or due for review. Your weekly goal counts different words practiced, including words you revisit.</p>'}<p class="info-note">Your account and progress are saved in the cloud. Students see their own progress; the class teacher can see their students’ records. Practice is self-reported, not an exam score.</p></div>`,'<button class="button primary" data-action="close">Got it</button>');}
 
-  function privacy(){dialog('Your data, in plain words',`<div class="dialog-body help-copy"><h3>What is saved</h3><p>${isDemo()?'This demo contains fictional names, assignments, and practice records. Changes are saved only in this browser. Resetting the demo does not affect a real account.':'Your account name, email address, class memberships, assignments, and word-practice records are stored in the cloud so you can use Words on different devices.'}</p><h3>Who can see it</h3><p>Students see their own practice records. A class teacher sees the names and practice results of students who joined their class. Other teachers cannot open that class’s records.</p><h3>You stay in control</h3><p>You can change your display name in Your account. Practice answers are self-reported learning records, not exam results. Ask your class teacher for help if your account information needs attention.</p></div>`,'<button class="button primary" data-action="close">Done</button>');}
+  function privacy(){dialog('Your data, in plain words',`<div class="dialog-body help-copy"><h3>What is saved</h3><p>${isDemo()?'This demo contains fictional names, assignments, and practice records. Changes are saved only in this browser. Resetting the demo does not affect a real account.':'Your account name, email address, class memberships, assignments, and word-practice records are stored in the cloud so you can use Words on different devices.'}</p><h3>Who can see it</h3><p>Students see their own practice records. A class teacher sees the names and practice results of students who joined their class. Other teachers cannot open that class’s records.</p><h3>You stay in control</h3><p>You can change your display name in Your account. ${isDemo()?'Reset demo restores the fictional records in this browser.':'Your account → Delete account permanently removes your account and learning records. For teachers, it also removes their classes, assignments, and student progress in those classes.'} Practice answers are self-reported learning records, not exam results.</p></div>`,'<button class="button primary" data-action="close">Done</button>');}
   function reports(){
     const students=data.students,goal=data.class.weekly_goal,met=students.filter(s=>s.weekly>=goal).length,notStarted=students.filter(s=>!s.attempts).length,needs=students.filter(attention).length;
     return `${heading('See the habits behind the progress.','A practical view of how your class is learning.','<button class="button primary" data-action="export">Download class report</button>')}${metrics()}<div class="insight-grid"><section class="panel insight"><span class="eyebrow">WEEKLY GOAL</span><strong>${met}<small> / ${students.length}</small></strong><p>students reached ${goal} different words this week</p></section><section class="panel insight"><span class="eyebrow">A LITTLE SUPPORT</span><strong>${needs}</strong><p>students who may need another look or a nudge</p></section><section class="panel insight"><span class="eyebrow">GETTING STARTED</span><strong>${notStarted}</strong><p>students who have not practiced yet</p></section></div>${chart()}${practiceCalendar()}<section class="panel report-panel"><div class="panel-head"><h2>Progress toward this week’s goal</h2><span class="badge">${goal} words</span></div><div class="report-students">${students.map(s=>`<button data-student="${s.id}"><span class="report-person">${avatar(s)}<strong>${esc(s.name)}</strong></span><span class="report-goal"><span class="progress-track"><span style="width:${Math.min(100,s.weekly/goal*100)}%"></span></span><small>${s.weekly} / ${goal}</small></span><span class="badge ${s.weekly>=goal?'green':''}">${s.weekly>=goal?'Goal reached':s.attempts?'In progress':'Not started'}</span></button>`).join('')||'<p class="empty-small">Your students’ goals will appear after they join.</p>'}</div><p class="report-note">Practice is self-reported. Use these patterns to guide support, alongside your classroom observations.</p></section>${trouble()}`;
@@ -520,6 +549,8 @@
     switch(target.dataset.action){
 
       case 'close':closeDialog();break;
+      case 'account':account();break;
+      case 'delete-account':deleteAccount();break;
       case 'reload':location.reload();break;
 
       case 'invite':invite();break;
@@ -559,6 +590,7 @@
     const form=event.target;event.preventDefault();const fields=new FormData(form);
 
     if(form.id==='auth-form')await busy(form,()=>submitAuth(fields));
+    if(form.id==='delete-account-form')await busy(form,()=>submitAccountDeletion(fields));
     if(form.id==='onboarding-form'||form.id==='class-form')await busy(form,async()=>{const existing=form.dataset.existing==='true';const result=teacher()?await rpc(existing?'ws_update_class':'ws_create_class',{...(existing?{p_class_id:data.class.id}:{}),p_name:String(fields.get('name')).trim(),p_goal:Number(fields.get('goal'))}):await rpc('ws_join_class',{p_code:String(fields.get('code'))});closeDialog();view='overview';await openWorkspace(result.id);});
 
     if(form.id==='assignment-form')await busy(form,async()=>{const start=Number(fields.get('start')),count=Number(fields.get('count'));if(start+count-1>570)throw Error('This range goes beyond word 570.');await rpc(form.dataset.assignmentId?'ws_update_assignment':'ws_create_assignment',{...(form.dataset.assignmentId?{p_assignment_id:form.dataset.assignmentId}:{p_class_id:data.class.id}),p_title:String(fields.get('title')).trim(),p_start:start,p_count:count,p_due:fields.get('due')});closeDialog();view='assignments';await reloadWorkspace();});
@@ -573,6 +605,7 @@
 
   document.addEventListener('keydown',event=>{if(practice?.mode==='quiz'&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(['1','2','3','4'].includes(event.key)||(event.key==='Enter'&&practice.choice!==null)){event.preventDefault();if(event.repeat)return;if(practice.choice===null&&practice.options&&/^[1-4]$/.test(event.key))chooseQuiz(practice.options[Number(event.key)-1]);else if(event.key==='Enter'&&practice.choice!==null)recordReview(practice.choice===practice.queue[practice.position]?'remembered':'again');return;}}if(practice?.mode!=='quiz'&&practice&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(event.repeat){if([' ','1','2'].includes(event.key))event.preventDefault();return;}if(event.key===' '&&!practice.revealed&&!event.target.closest('[data-speak-word]')){event.preventDefault();practice.revealed=true;renderPractice();return;}if(practice.revealed&&['1','2'].includes(event.key)){event.preventDefault();recordReview(event.key==='1'?'again':'remembered');return;}}const row=event.target.closest('tr[data-student]');if(row&&['Enter',' '].includes(event.key)){event.preventDefault();showStudent(row.dataset.student);}if(event.key==='Escape'&&$('sidebar').classList.contains('open'))mobileNavigation(false);});
 
+  $('dialog').addEventListener('cancel',event=>{if(deletingAccount)event.preventDefault();});
   $('dialog').addEventListener('close',()=>{
     if($('dialog').open)return;
     const opener=dialogOpener;dialogOpener=null;

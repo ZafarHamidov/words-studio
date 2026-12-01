@@ -41,6 +41,14 @@ Both roles can update their display name, change a password, and open
 20 seconds; **Refresh** loads the latest results immediately.
 Password fields include Show/Hide controls; account password changes require
 matching confirmation and verification of the current password.
+**Your account → Delete account** permanently removes the signed-in account,
+profile, memberships, and practice records after a current-password check and
+typing `DELETE`. Teachers are also warned that every class they own, its
+assignments, and students' progress in those classes will be removed; students'
+accounts and unrelated classes remain. The database requires password
+authentication within the last five minutes and accepts no target user ID.
+Deleting the account removes its refresh sessions; old access tokens have no
+remaining profile or class membership with which to access classroom records.
 
 Reports include per-student weekly goals and a dated CSV with class context.
 CSV files include fixed last-practice dates, a UTF-8 marker for names in Excel,
@@ -194,3 +202,8 @@ process environment; it creates preconfirmed synthetic accounts without sending
 email to their example.com addresses. Never expose this key in browser code or
 commit it. Email delivery and confirmation links must be checked separately with
 an inbox you control. `--reuse` on the API check reuses an existing test session.
+Run `python scripts/test_account_deletion.py` with that private environment
+variable and `SUPABASE_ACCESS_TOKEN` (for read-only database verification) to
+verify student/teacher deletion, cascade boundaries, stale-session
+access, and rejection of recovery-only authentication. This test automatically
+cleans up its exact disposable accounts and never sends email.

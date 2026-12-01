@@ -641,3 +641,12 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
   .page-footer { padding-top:20px; font-size:.75rem; gap:14px; }
   .footer-links { gap:22px; }
 }
+.account-deletion{margin-top:28px;padding-top:22px;border-top:1px solid #dfe6d3}
+.account-deletion h3{font-size:1.2rem;color:#8f302a;margin:0 0 8px}
+.account-deletion p{font-size:1rem;line-height:1.7;color:#64725c;margin-bottom:16px}
+.button.danger-outline{color:#922f29;border-color:#c98c81;background:transparent}
+.button.danger-outline:hover{background:#fff0eb;border-color:#922f29}
+.button.danger{background:#922f29;border-color:#922f29;color:#fff}
+.button.danger:hover{background:#76251f;border-color:#76251f}
+.dialog-body .deletion-warning{padding:14px 16px;border:1px solid #dfb5a9;border-radius:10px;background:#fff3ec;color:#852d25;font-size:1rem}
+#dialog:has(#delete-account-form) .dialog-body{overflow-wrap:anywhere}
