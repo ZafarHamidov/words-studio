@@ -29,6 +29,8 @@ a note preview on each assignment and the full instructions when opening its wor
 Opening a definition from an assignment provides a return button to its instructions.
 Assignment creation and edits share one owner-checked database function; each
 form keeps a stable write ID so a lost response can be retried without duplicates.
+If the write succeeds but the following refresh fails, a notice confirms that the
+assignment was saved and offers the normal Refresh action.
 Older assignment-editing clients preserve these instructions.
 **Class settings → Archive class** pauses new joins and reviews while retaining
 read access to the history. The teacher can restore the class and its existing code.

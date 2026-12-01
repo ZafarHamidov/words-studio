@@ -694,7 +694,14 @@
     if(form.id==='delete-account-form')await busy(form,()=>submitAccountDeletion(fields));
     if(form.id==='onboarding-form'||form.id==='class-form')await busy(form,async()=>{const existing=form.dataset.existing==='true';const result=teacher()?await rpc(existing?'ws_update_class':'ws_create_class',{...(existing?{p_class_id:data.class.id}:{}),p_name:String(fields.get('name')).trim(),p_goal:Number(fields.get('goal'))}):await rpc('ws_join_class',{p_code:String(fields.get('code'))});closeDialog();view='overview';await openWorkspace(result.id);});
 
-    if(form.id==='assignment-form')await busy(form,async()=>{const start=Number(fields.get('start')),count=Number(fields.get('count'));if(start+count-1>570)throw Error('This range goes beyond word 570.');await rpc('ws_save_assignment',{p_assignment_id:form.dataset.writeId,p_class_id:form.dataset.classId,p_title:String(fields.get('title')).trim(),p_start:start,p_count:count,p_due:fields.get('due'),p_instructions:String(fields.get('instructions')||'').trim()});closeDialog();view='assignments';await reloadWorkspace();});
+    if(form.id==='assignment-form')await busy(form,async()=>{
+      const start=Number(fields.get('start')),count=Number(fields.get('count'));
+      if(start+count-1>570)throw Error('This range goes beyond word 570.');
+      await rpc('ws_save_assignment',{p_assignment_id:form.dataset.writeId,p_class_id:form.dataset.classId,p_title:String(fields.get('title')).trim(),p_start:start,p_count:count,p_due:fields.get('due'),p_instructions:String(fields.get('instructions')||'').trim()});
+      closeDialog();view='assignments';
+      try{await reloadWorkspace();toast('Assignment saved');}
+      catch{banner('Your assignment is saved. The classroom could not refresh. Use Refresh to load the latest assignments.');}
+    });
 
     if(form.id==='study-options-form')await busy(form,async()=>{const size=Number(fields.get('size')),focus=String(fields.get('focus'));if(![5,10,20].includes(size)||!['mixed','due','new'].includes(focus))throw Error('Choose a practice focus and a 5, 10, or 20-word session.');preferredSessionSize=size;preferredPracticeMode=focus;try{localStorage.setItem('words-session-size-'+session.user.id,String(size));localStorage.setItem('words-practice-mode-'+session.user.id,focus);}catch{}closeDialog();render();toast('Practice options updated');});
     if(form.id==='profile-form')await busy(form,async()=>{const name=String(fields.get('name')).trim();if(!name)throw Error('Enter a name to save.');await rpc('ws_update_profile',{p_name:name});await reloadWorkspace();closeDialog();toast('Name updated');});

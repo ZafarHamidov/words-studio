@@ -205,6 +205,21 @@ test('archived class details stay readable without offering paused practice',asy
   await expect(page.locator('#dialog')).toContainText('practice is paused');
 });
 
+test('a summary refresh failure does not hide a successful assignment save',async({page})=>{
+  await open(page,'teacher');
+  await page.locator('#navigation [data-go=assignments]').click();
+  await page.locator('[data-action=new-assignment]').click();
+  await page.locator('#assignment-form input[name=title]').fill('Saved before reconnecting');
+  await page.evaluate(()=>window.fixtureFailNextDashboard=true);
+  await page.locator('button[form=assignment-form]').click();
+  await expect(page.locator('#dialog')).not.toBeVisible();
+  await expect(page.locator('#cloud-banner')).toContainText('Your assignment is saved.');
+  await page.locator('#refresh-button').click();
+  await expect(page.locator('.assignment-card').filter({hasText:'Saved before reconnecting'})).toHaveCount(1);
+  await expect(page.locator('#cloud-banner')).not.toBeVisible();
+  expect(await page.evaluate(()=>window.fixtureAssignmentSaves)).toHaveLength(1);
+});
+
 test('account initials preserve Unicode characters and trim names',async({page})=>{
   await open(page,'student','',false,null,{profile:{id:'student',role:'student',name:'  🎓 Zafar  '}});
   await expect(page.locator('#account-button .avatar')).toHaveText('🎓Z');
