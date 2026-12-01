@@ -101,6 +101,42 @@ def main():
     assert len(teacher_state['students']) == 2
     assert sum(s['learned'] for s in teacher_state['students']) == 5
     assert teacher_state['troubleWords'][0]['word_index'] == 1
+    # Word-level teacher feedback is scoped to the class and the current learner.
+    detail = {'p_class_id': class_id, 'p_student_id': actors['student']['id']}
+    saved_words = call('teacher', 'ws_student_words', detail)
+    assert len(saved_words) == 5 and all(w['status'] == 'learned' for w in saved_words)
+    assert saved_words[0]['attempts'] == 2
+    assert call('student', 'ws_student_words', detail) == saved_words
+    call('student2', 'ws_student_words', detail, expected=403)
+    call('teacher2', 'ws_student_words', detail, expected=403)
+    call(None, 'ws_student_words', detail, expected=401)
+    profile = call('student', 'ws_update_profile', {'p_name': '  Updated Learner  '})
+    assert profile['name'] == 'Updated Learner' and profile['role'] == 'student'
+    assert any(s['name'] == 'Updated Learner' for s in call('teacher', 'ws_dashboard', forbidden)['students'])
+    call('student', 'ws_update_profile', {'p_name': 'Test Student'})
+    assignment_id = teacher_state['assignments'][0]['id']
+    edit = {'p_assignment_id': assignment_id, 'p_title': 'Edited first five', 'p_start': 1, 'p_count': 5, 'p_due': assignment['p_due']}
+    call('student', 'ws_update_assignment', edit, expected=403)
+    call('teacher2', 'ws_update_assignment', edit, expected=403)
+    call('teacher', 'ws_update_assignment', {**edit, 'p_start': 569}, expected=400)
+    assert call('teacher', 'ws_update_assignment', edit)['title'] == 'Edited first five'
+    archive = {'p_assignment_id': assignment_id, 'p_archived': True}
+    call('student', 'ws_archive_assignment', archive, expected=403)
+    call('teacher2', 'ws_archive_assignment', archive, expected=403)
+    call('teacher', 'ws_archive_assignment', archive)
+    assert call('student', 'ws_dashboard', forbidden)['assignments'] == []
+    archived_state = call('teacher', 'ws_dashboard', forbidden)
+    assert archived_state['assignments'][0]['type'] == 'Archived'
+    assert sum(s['learned'] for s in archived_state['students']) == 5
+    call('teacher', 'ws_archive_assignment', {**archive, 'p_archived': False})
+    assert call('student', 'ws_dashboard', forbidden)['assignments'][0]['type'] == 'Completed'
+    call('student', 'ws_rotate_join_code', forbidden, expected=403)
+    call('teacher2', 'ws_rotate_join_code', forbidden, expected=403)
+    replacement = call('teacher', 'ws_rotate_join_code', forbidden)
+    assert replacement['join_code'] != classroom['join_code']
+    call('student', 'ws_join_class', {'p_code': classroom['join_code']}, expected=400)
+    assert call('student', 'ws_join_class', {'p_code': replacement['join_code']})['id'] == class_id
+    classroom = replacement
     headers = {'apikey': KEY, 'Authorization': 'Bearer ' + actors['student']['access_token']}
     leaked = requests.get(BASE + '/rest/v1/ws_word_progress', headers=headers, params={'student_id': 'eq.' + actors['student2']['id'], 'select': '*'}, timeout=30)
     assert leaked.status_code == 200 and leaked.json() == []
@@ -110,7 +146,7 @@ def main():
     assert anonymous.status_code in (401, 403)
     with private.open('a', encoding='utf-8') as output:
         output.write(f'CLASS_ID={class_id}\nCLASS_CODE={classroom["join_code"]}\n')
-    print('PASS: real signup/login, teacher class creation, joining, assignment completion, cross-user RLS, teacher access boundaries, and idempotent reviews.')
+    print('PASS: signup/login, class joining and code rotation, assignment editing/archive/restore, profile updates, private word details, completion, cross-user RLS, and idempotent reviews.')
 
 
 if __name__ == '__main__':

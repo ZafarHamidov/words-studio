@@ -31,6 +31,8 @@ jobs:
           cache: npm
       - name: Install browser dependencies
         run: npm ci --omit=dev --no-audit --no-fund
+      - name: Check classroom JavaScript
+        run: node --check classroom/app.js
       - name: Build static edition
         run: python scripts/build_pages.py
       - uses: actions/configure-pages@v5

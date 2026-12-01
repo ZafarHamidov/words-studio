@@ -7,11 +7,17 @@ and all 570 academic words with dictionary example sentences.
 
 [Open the school-hosted classroom](https://words.tlfedu.tech/)
 or the [GitHub Pages classroom](https://zafarhamidov.github.io/words-studio/classroom/).
-Create an account and choose **Teacher**, create a class, and share its class
-code or joining link. Students choose **Student**, join the class, and practice
-the same 570-word deck. Teachers can assign word ranges, see saved progress,
-and export a class report. The dashboard refreshes every 20 seconds while open;
-**Refresh** loads the latest results immediately.
+Signup selects **Student** by default. Students enter their teacher's class code
+or follow a joining link to start. Teachers choose **Teacher**, create a class,
+and share its code or joining link. Both use the same 570-word deck.
+
+Teachers can create, edit, archive, and restore assignments; open any student's
+row to see their practiced words; change the class goal; replace joining codes;
+and export a class report. Archiving assignments preserves practice records.
+Students can filter the deck by Not started, In practice, Learned, or Due for
+review. Both roles can update their display name, change a password, and open
+**How Words works** from their account panel. The dashboard refreshes every
+20 seconds; **Refresh** loads the latest results immediately.
 
 Accounts and class records live in the separate `words-studio` Supabase project
 (`mdxlfeuwixrismoydlgg`, Frankfurt). Students see their own practice records;
