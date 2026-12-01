@@ -122,6 +122,13 @@ from Git and from the published site.
 
 ## Browser verification
 
+The classroom design is defined in `classroom/design.css`, with warm paper
+surfaces and forest-green navigation. Run `npm ci`, `npx playwright install chromium`,
+`python scripts/build_pages.py`, and `npx playwright test` for isolated desktop and
+mobile checks. These tests use synthetic browser fixtures and never write real
+accounts or progress. Screenshots are saved to `output/design/` and checked by the
+**Verify classroom design** workflow.
+
 With Playwright installed, run a local static server and:
 
 ```sh

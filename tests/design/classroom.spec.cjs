@@ -57,6 +57,7 @@ test('sign-in and signup keep clear controls and Student default at every size',
   await open(page);
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
   await expect(page.locator('.auth-story')).toBeVisible();
+  expect((await page.locator('.auth-story').boundingBox()).x).toBe(0);
   await noOverflow(page);
   await page.screenshot({ path: 'output/design/auth-desktop.png', fullPage: true });
   await page.getByRole('button', { name: 'Create account', exact: true }).click();

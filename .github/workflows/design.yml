@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   browser:
+    if: github.repository == 'ZafarHamidov/words-studio'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
