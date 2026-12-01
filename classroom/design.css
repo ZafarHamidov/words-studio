@@ -504,7 +504,12 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 .sidebar .nav-count { font-size:.75rem; }
 .deck-note strong,.deck-note p,.deck-note button { font-size:.875rem; }
 .teacher-profile strong { font-size:.875rem; }
+.page-heading>div:first-child,.report-person { min-width:0; }
+.page-heading h1,.student-name strong,.report-person strong { overflow-wrap:anywhere; }
+.brand-symbol { flex-shrink:0; }
+.hero-button { white-space:normal; }
 .sidebar { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.sidebar-close { display:none; }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .assignment-preview { background:#f0f4e7; border:1px solid #dfe7d2; border-radius:12px; padding:16px; margin:21px 0; color:#3e5f38; font-size:.875rem; line-height:1.6; }
 .preview-word-list { display:flex; flex-wrap:wrap; gap:7px; max-height:130px; overflow:auto; margin-top:12px; }
@@ -531,6 +536,10 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 .habit-legend i { width:12px; height:12px; border-radius:3px; }
 .habit-content>p { font-size:.875rem; line-height:1.8; margin-top:20px; color:#52664b; }
 @media(max-width:720px) {
+  .metrics-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+  .topbar { flex-wrap:wrap; height:auto; min-height:77px; padding-top:14px; padding-bottom:14px; }
+  .topbar-right { margin-left:auto; }
+  .auth-story-demo { position:static; display:inline-flex; margin-top:22px; }
   .habit-calendar { grid-template-columns:repeat(7,minmax(0,1fr)); gap:7px; }
   .habit-content { padding:22px 18px; }
   .habit-day { min-height:35px; }
@@ -596,6 +605,7 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 @media(max-width:720px) {
   .sidebar { visibility:hidden; }
   .sidebar.open { visibility:visible; }
+  .sidebar-close { display:inline-grid; position:absolute; top:24px; right:17px; color:#e4eed0; background:#254c40; border-color:#587357; }
   .page-heading p,.student-hero p { font-size:.9375rem; }
   .page-heading h1 { font-size:2rem; }
   .table-toolbar { padding:16px; }

@@ -71,7 +71,7 @@
 
   const authRedirect = mode => new URL(mode==='recovery'?'./?auth=recovery':'./',location.href).href;
   function showAuth(message=''){
-    generation++;data=null;session=null;practice=null;wordFilter='all';assignmentArchived=false;search='';filter='all';page=1;preferredSessionSize=null;$('dialog').close();$('main').innerHTML='';$('workspace').hidden=true;$('auth-screen').hidden=false;
+    mobileNavigation(false,false);generation++;data=null;session=null;practice=null;wordFilter='all';assignmentArchived=false;search='';filter='all';page=1;preferredSessionSize=null;$('dialog').close();$('main').innerHTML='';$('workspace').hidden=true;$('auth-screen').hidden=false;
     const joining=new URLSearchParams(location.search).has('join'),signup=authMode==='signup',reset=authMode==='reset',forgot=authMode==='forgot',confirm=authMode==='confirm';
     const canEmail=window.WORDS_STUDIO_CONFIG?.emailDeliveryReady===true;
     const title=reset?'Choose a new password.':forgot?(canEmail?'A fresh start.':'Need a hand signing in?'):confirm?'Check your email.':signup?'A shared place to grow.':'Welcome back.';
@@ -225,7 +225,7 @@
 
   function render(){
 
-    if(!data)return;$('logout-button').textContent=isDemo()?'Open real app':'Sign out';$('brand-symbol').innerHTML=icon('book');$('mobile-menu').innerHTML=icon('menu');
+    if(!data)return;$('logout-button').textContent=isDemo()?'Open real app':'Sign out';$('brand-symbol').innerHTML=icon('book');$('mobile-menu').innerHTML=icon('menu');$('sidebar-close').innerHTML=icon('close');
 
     $('class-select').innerHTML=data.classes.map(c=>`<option value="${c.id}" ${c.id===data.class?.id?'selected':''}>${esc(c.name)}${c.archived?' · Archived':''}</option>`).join('')||'<option>No class yet</option>';
 
@@ -254,7 +254,13 @@
 
   }
 
-  function navigate(next){view=next;page=1;$('sidebar').classList.remove('open');$('modal-backdrop').hidden=true;$('mobile-menu').setAttribute('aria-expanded','false');$('mobile-menu').setAttribute('aria-label','Open navigation');render();window.scrollTo({top:0,behavior:'instant'});}
+  function mobileNavigation(open,restoreFocus=true){
+    $('sidebar').classList.toggle('open',open);$('modal-backdrop').hidden=!open;
+    document.querySelector('.page-shell').inert=open;
+    $('mobile-menu').setAttribute('aria-expanded',String(open));$('mobile-menu').setAttribute('aria-label',open?'Close navigation':'Open navigation');
+    if(open)$('sidebar-close').focus();else if(restoreFocus)$('mobile-menu').focus({preventScroll:true});
+  }
+  function navigate(next){view=next;page=1;mobileNavigation(false,false);render();window.scrollTo({top:0,behavior:'instant'});$('main').focus({preventScroll:true});}
 
   function invite(){if(data.class.archived){toast('Restore this class before inviting students.');return;}dialog('Bring your class together',`<div class="dialog-body"><p>Share this code with your students. They create a student account, then join your class.</p><div class="join-code">${esc(data.class.join_code)}</div><p class="info-note">Students see their own progress. You see the results for this class.</p></div>`,'<button class="text-link" data-action="rotate-code">Replace code</button><button class="button" data-action="copy-code">Copy code</button><button class="button primary" data-action="copy-invite">Copy joining link</button>');}
   function rotateCode(){dialog('Replace the joining code?',`<form class="dialog-body" id="rotate-code-form"><p>Students already in your class will keep their access and progress. Previous joining codes and links will stop working.</p><p class="form-error" role="alert" data-error hidden></p></form>`,'<button class="button" data-action="invite">Keep current code</button><button class="button primary" type="submit" form="rotate-code-form">Create new code</button>');}
@@ -482,7 +488,8 @@
 
     if(target.dataset.review){await recordReview(target.dataset.review);return;}
 
-    if(target.id==='mobile-menu'){const open=$('sidebar').classList.toggle('open');$('modal-backdrop').hidden=!open;target.setAttribute('aria-expanded',String(open));target.setAttribute('aria-label',open?'Close navigation':'Open navigation');if(open)$('class-select').focus();return;}
+    if(target.id==='mobile-menu'){mobileNavigation(!$('sidebar').classList.contains('open'));return;}
+    if(target.id==='sidebar-close'){mobileNavigation(false);return;}
 
     if(target.id==='class-add'){classForm();return;}
 
@@ -546,10 +553,18 @@
 
   });
 
-  document.addEventListener('keydown',event=>{if(practice?.mode==='quiz'&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(['1','2','3','4'].includes(event.key)||(event.key==='Enter'&&practice.choice!==null)){event.preventDefault();if(event.repeat)return;if(practice.choice===null&&practice.options&&/^[1-4]$/.test(event.key))chooseQuiz(practice.options[Number(event.key)-1]);else if(event.key==='Enter'&&practice.choice!==null)recordReview(practice.choice===practice.queue[practice.position]?'remembered':'again');return;}}if(practice?.mode!=='quiz'&&practice&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(event.repeat){if([' ','1','2'].includes(event.key))event.preventDefault();return;}if(event.key===' '&&!practice.revealed&&!event.target.closest('[data-speak-word]')){event.preventDefault();practice.revealed=true;renderPractice();return;}if(practice.revealed&&['1','2'].includes(event.key)){event.preventDefault();recordReview(event.key==='1'?'again':'remembered');return;}}const row=event.target.closest('tr[data-student]');if(row&&['Enter',' '].includes(event.key)){event.preventDefault();showStudent(row.dataset.student);}if(event.key==='Escape'){$('sidebar').classList.remove('open');$('modal-backdrop').hidden=true;$('mobile-menu').setAttribute('aria-expanded','false');$('mobile-menu').setAttribute('aria-label','Open navigation');}});
+  document.addEventListener('keydown',event=>{if(practice?.mode==='quiz'&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(['1','2','3','4'].includes(event.key)||(event.key==='Enter'&&practice.choice!==null)){event.preventDefault();if(event.repeat)return;if(practice.choice===null&&practice.options&&/^[1-4]$/.test(event.key))chooseQuiz(practice.options[Number(event.key)-1]);else if(event.key==='Enter'&&practice.choice!==null)recordReview(practice.choice===practice.queue[practice.position]?'remembered':'again');return;}}if(practice?.mode!=='quiz'&&practice&&$('dialog').open&&practice.position<practice.queue.length&&!['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)){if(event.repeat){if([' ','1','2'].includes(event.key))event.preventDefault();return;}if(event.key===' '&&!practice.revealed&&!event.target.closest('[data-speak-word]')){event.preventDefault();practice.revealed=true;renderPractice();return;}if(practice.revealed&&['1','2'].includes(event.key)){event.preventDefault();recordReview(event.key==='1'?'again':'remembered');return;}}const row=event.target.closest('tr[data-student]');if(row&&['Enter',' '].includes(event.key)){event.preventDefault();showStudent(row.dataset.student);}if(event.key==='Escape'&&$('sidebar').classList.contains('open'))mobileNavigation(false);});
 
   $('dialog').addEventListener('close',()=>{window.speechSynthesis?.cancel();practice=null;delete $('dialog').dataset.studentId;});
-  $('modal-backdrop').onclick=()=>{$('sidebar').classList.remove('open');$('modal-backdrop').hidden=true;$('mobile-menu').setAttribute('aria-expanded','false');$('mobile-menu').setAttribute('aria-label','Open navigation');$('mobile-menu').focus();};
+  $('modal-backdrop').onclick=()=>mobileNavigation(false);
+  const narrowNavigation=matchMedia('(max-width:720px)');
+  narrowNavigation.addEventListener('change',event=>{if(!event.matches)mobileNavigation(false,false);});
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Tab'||!narrowNavigation.matches||!$('sidebar').classList.contains('open')||$('dialog').open)return;
+    const controls=[...$('sidebar').querySelectorAll('a,button:not(:disabled),select:not(:disabled)')].filter(el=>el.getClientRects().length),first=controls[0],last=controls.at(-1);
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  });
 
   window.addEventListener('offline',()=>{if(session&&data){banner('You’re offline. Reconnect before saving new answers. Your previously saved progress stays in the cloud.');$('cloud-status').textContent='Offline';$('cloud-status').dataset.state='error';}});
   window.addEventListener('online',()=>{if(session&&data&&!practice?.saving)reloadWorkspace().catch(()=>{});});
