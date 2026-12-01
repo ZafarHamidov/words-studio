@@ -92,6 +92,13 @@ test('sign-in and signup keep clear controls and Student default at every size',
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
   await expect(page.locator('.auth-story')).toBeVisible();
   await expect(page.locator('.auth-story-demo')).toHaveAttribute('href','../demo/');
+  const password=page.locator('#auth-form input[name=password]');
+  await password.fill('example-password');
+  await page.locator('[data-password-toggle]').click();
+  await expect(password).toHaveAttribute('type','text');
+  await expect(password).toHaveValue('example-password');
+  await page.locator('[data-password-toggle]').click();
+  await expect(password).toHaveAttribute('type','password');
   expect((await page.locator('.auth-story').boundingBox()).x).toBe(0);
   await noOverflow(page);
   await page.screenshot({ path: 'output/design/auth-desktop.png', fullPage: true });
@@ -101,6 +108,17 @@ test('sign-in and signup keep clear controls and Student default at every size',
   await noOverflow(page);
   await expect(page.locator('#auth-form button[type=submit]')).toBeVisible();
   await page.screenshot({ path: 'output/design/signup-mobile.png', fullPage: true });
+});
+
+test('password changes require matching confirmation before contacting the account service',async({page})=>{
+  await open(page,'student');
+  await page.locator('#account-button').click();
+  await page.locator('.account-password summary').click();
+  await page.locator('#password-form input[name=current]').fill('example-current');
+  await page.locator('#password-form input[name=password]').fill('example-new-password');
+  await page.locator('#password-form input[name=repeat]').fill('different-password');
+  await page.locator('#password-form [type=submit]').click();
+  await expect(page.locator('#password-form [data-error]')).toHaveText('The new passwords do not match.');
 });
 
 test('email recovery gives honest help while delivery is not configured', async ({ page }) => {

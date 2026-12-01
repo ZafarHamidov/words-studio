@@ -584,6 +584,10 @@ select { appearance:none; padding:10px 32px 10px 12px; border:1px solid #d5dccd;
 .dialog-footer .practice-buttons { width:100%; margin:0; display:flex; gap:12px; justify-content:center; }
 .dialog-footer .practice-buttons .button { flex:1; white-space:normal; }
 .dialog-field input,.dialog-field select { font-size:1rem; min-height:46px; }
+.password-shell { display:block; position:relative; }
+.password-shell input { width:100%; padding-right:5.25rem!important; }
+.password-toggle { position:absolute; right:6px; top:50%; transform:translateY(-50%); min-width:3.8rem; min-height:36px; padding:6px; color:#385d3c; font-size:.8125rem; border-radius:6px; }
+.password-toggle:hover { background:#e9efdf; }
 .auth-story-demo { font-size:.875rem; }
 .auth-note { color:#52654b!important; font-size:.875rem!important; }
 .auth-demo-link>span { font-size:.8125rem; }.auth-demo-link strong { font-size:.9375rem; }
