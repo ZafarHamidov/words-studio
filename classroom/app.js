@@ -68,7 +68,47 @@
     error.textContent=text;error.hidden=false;
   }
 
-  async function rpc(name,args={}){const {data:result,error}=await client.rpc(name,args);if(error)throw error;return result;}
+  let pendingClassDraft=null;
+  function requestSignIn(message='Your sign-in expired. Please sign in again to continue.'){
+    const form=$('onboarding-form')||$('class-form');
+    if(session?.user.id&&form?.elements.name){
+      pendingClassDraft={owner:session.user.id,id:form.dataset.writeId,name:form.elements.name.value,goal:form.elements.goal.value,existing:form.dataset.existing==='true'};
+    }
+    pendingEmail=session?.user.email||pendingEmail;authMode='login';showAuth(message);
+    return Error(message);
+  }
+  async function activeSession(owner=session?.user.id){
+    const {data:current,error}=await client.auth.getSession();
+    if(error){if(error.status===400||error.status===401)throw requestSignIn();throw error;}
+    if(!current?.session)throw requestSignIn();
+    if(owner&&current.session.user.id!==owner)throw requestSignIn('Your signed-in account changed. Please sign in again to continue.');
+    return current.session;
+  }
+  async function rpc(name,args={}){
+    const owner=session?.user.id;
+    if(!isDemo())await activeSession(owner);
+    let response=await client.rpc(name,args);
+    // A rejected request has not run the write, so retry once with renewed access.
+    if(!isDemo()&&response.status===401){
+      const {data:fresh,error}=await client.auth.refreshSession();
+      if(error&&error.status!==400&&error.status!==401)throw error;
+      if(error||!fresh?.session||owner&&fresh.session.user.id!==owner)throw requestSignIn();
+      response=await client.rpc(name,args);
+      if(response.status===401)throw requestSignIn();
+    }
+    if(response.error)throw response.error;return response.data;
+  }
+  function restoreClassDraft(){
+    const draft=pendingClassDraft;pendingClassDraft=null;
+    if(!draft||draft.owner!==session?.user.id||!teacher())return;
+    let form=$('onboarding-form');
+    if(!form){
+      if(draft.existing&&data.class?.id!==draft.id)return;
+      classForm(draft.existing);form=$('class-form');
+    }
+    form.dataset.writeId=draft.id;form.elements.name.value=draft.name;form.elements.goal.value=draft.goal;
+    form.elements.name.focus({preventScroll:true});
+  }
 
   async function busy(form,task){if(form.dataset.busy==='true')return;form.dataset.busy='true';const button=form.querySelector('button[type="submit"]')||document.querySelector(`button[form="${form.id}"][type="submit"]`);const error=form.querySelector('[data-error]');if(error)error.hidden=true;if(button)button.disabled=true;try{await task();}catch(e){if(error){error.textContent=errorText(e);error.hidden=false;}else toast(errorText(e));}finally{form.dataset.busy='false';if(button)button.disabled=false;}}
 
@@ -145,7 +185,7 @@
 
     try{
 
-      const current=(await client.auth.getSession()).data.session;
+      const current=await activeSession();
 
       if(stamp!==generation)return;
 
@@ -179,7 +219,7 @@
 
       try{if(result.class)localStorage.setItem('ws-active-class-'+current.user.id,result.class.id);else localStorage.removeItem('ws-active-class-'+current.user.id);}catch{}
 
-      $('auth-screen').hidden=true;$('workspace').hidden=false;banner(joinError);$('cloud-status').textContent=isDemo()?'Saved in this demo':'Saved in the cloud';$('cloud-status').dataset.state='saved';render();
+      $('auth-screen').hidden=true;$('workspace').hidden=false;banner(joinError);$('cloud-status').textContent=isDemo()?'Saved in this demo':'Saved in the cloud';$('cloud-status').dataset.state='saved';render();restoreClassDraft();
 
     }catch(error){
       if(stamp===generation&&/Account profile missing/i.test(error?.message||'')){
@@ -846,7 +886,7 @@
       client=window.supabase.createClient(config.url,config.publishableKey,{auth:{storageKey:'words-studio-classroom-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
       client.auth.onAuthStateChange((event,next)=>{
         if(event==='PASSWORD_RECOVERY'){recoveryEvent=true;recoveryReady=!!next;authMode='reset';if(initialized)setTimeout(()=>showAuth(),0);}
-        else if(event==='SIGNED_OUT')setTimeout(()=>{if(!$('workspace').hidden)showAuth();},0);
+        else if(event==='SIGNED_OUT')setTimeout(()=>{if(!$('workspace').hidden)requestSignIn();},0);
         else if(event==='SIGNED_IN'&&initialized&&!session&&next&&authMode!=='reset')setTimeout(()=>{if(!session&&authMode!=='reset')openWorkspace().catch(e=>{showAuth();authError(errorText(e));});},0);
       });
       const response=await fetch('./academic_words.json');if(!response.ok)throw Error('The word deck could not load. Refresh to try again.');deck=await response.json();if(deck.length!==570)throw Error('The word deck is incomplete.');

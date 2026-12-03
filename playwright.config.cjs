@@ -7,7 +7,7 @@ module.exports = defineConfig({
   workers: 1,
   projects: [
     { name:'chromium', use:{browserName:'chromium'} },
-    { name:'webkit-mobile', testMatch:'**/mobile.spec.cjs', use:{browserName:'webkit',viewport:{width:390,height:844},isMobile:true,hasTouch:true} },
+    { name:'webkit-mobile', testMatch:['**/mobile.spec.cjs','**/session.spec.cjs'], use:{browserName:'webkit',viewport:{width:390,height:844},isMobile:true,hasTouch:true} },
   ],
   use: { baseURL: 'http://127.0.0.1:8765', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' },
   webServer: {
